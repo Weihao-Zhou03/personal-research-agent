@@ -10,10 +10,11 @@ PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-
 | --- | --- |
 | Mac HTTPS | curl 使用本次 CA 校验证书和 IP，`GET /api/v1/diagnostics` 返回 HTTP 200、版本 `0.2.0` 和 request ID。无测试 CA 的客户端拒绝连接，不匹配的 Host 返回 403，未认证的管理 API 返回 401。恢复进程后重复诊断通过。 |
 | 设备信任 | CoreDevice 配置描述文件清单确认 Watch 和 iPhone 均安装仅含测试 CA 公钥证书的配置描述文件。用户随后确认已在 iPhone 开启完全信任。 |
-| iPhone Safari 对照 | 安装描述文件前，用户在 iPhone 打开诊断地址后报告无法进入。网关同一时刻记录来自局域网的 TCP 建连，TLS 握手收到 `CERTIFICATE_UNKNOWN`，未到达 HTTP 层。Mac 使用测试 CA 的对照请求仍返回 200。开启完全信任后的 Safari 对照尚待实际响应。 |
+| iPhone Safari 对照 | 安装描述文件前，网关记录局域网 TCP 建连，TLS 握手收到 `CERTIFICATE_UNKNOWN`。用户确认在 iPhone 开启完全信任后，23:20:53 EST 的 Safari 诊断 JSON 显示 `schema_version` 为 `1`、版本 `0.2.0`、请求 ID `req_0022db80-8f04-4932-9687-05fd67633ead`。网关核对该 ID 经过 TLS 并返回 HTTP 200。截图地址栏仍标示「不安全」，仅验收该手机到网关的诊断响应。 |
 | Watch 续签 | 原 Personal Team 描述文件 11 月 30 日已到期。首次续签因 Xcode `No Accounts` 退出 65。用户重登 Apple Account 后，在 `146bdf5061522a86e86daac692a0943eec6ae480` 上签好开发包，构建成功，`codesign --verify --strict` 通过。已核对成品 HTTPS origin、目标 Watch 包含在开发描述文件内，有效期至 12 月 17 日 22:42 EST。 |
 | Watch 安装与启动 | iPhone USB 连接恢复后，Watch 初次重连和安装分别返回 CoreDevice 4000、4016。Watch 恢复本地网络开发连接后，向真机安装已续签的局域网包成功，CoreDevice 返回应用启动进程，Device Hub 实际显示「研究随记」0.2.0。 |
-| Watch HTTPS 诊断 | 在真机的「设置与连接 → 读取真实服务响应」发起请求。系统提示该应用蜂窝数据已关闭，保持关闭。23:03 EST 在 Watch 安装测试描述文件后重试，23:08 EST 在两台设备安装后重试，23:12 EST 在用户确认 iPhone 完全信任后重试，均显示 `NETWORK_UNAVAILABLE`。网关在这些 Watch 重试窗口内无设备 TCP、TLS 或 HTTP 记录，暂无 Watch 请求 ID。Mac 同轮对照返回 200 和版本 `0.2.0`。Watch 的系统日志流未返回记录，暂无底层网络错误码。 |
+| Watch HTTPS 诊断 | 在真机的「设置与连接 → 读取真实服务响应」发起请求。系统提示该应用蜂窝数据已关闭，保持关闭。23:03 EST 在 Watch 安装测试描述文件后重试，23:08 EST 在两台设备安装后重试，23:12 EST 在用户确认 iPhone 完全信任后重试，均显示 `NETWORK_UNAVAILABLE`。网关在这些 Watch 重试窗口内无设备 TCP、TLS 或 HTTP 记录，暂无 Watch 请求 ID。Mac 同轮对照返回 200 和版本 `0.2.0`。Watch 的系统日志流未返回记录。 |
+| Watch 系统错误码 | iPhone 收到诊断后，于 23:22 EST 重新启动既有开发版并复测，Watch 仍显示 `NETWORK_UNAVAILABLE`。基于 `10f732eeca0e8f58332da2daaed9d2692ddbd3d8` 的本机副本构建、签名并安装临时诊断包。该包在诊断失败时额外显示错误域和整数码，并支持通过启动参数执行同一诊断入口。签名验证和真机安装通过。23:24 EST 用该包从真机得到 `NSURLErrorDomain -1004`（无法连接主机）。`devicectl --console` 已收到应用的诊断输出，随后在等待应用退出时达到命令超时。对应时段网关无设备 TCP、TLS 或 HTTP 记录，暂无 Watch 请求 ID。临时包保留原 URLSession 信任验证，调试改动仅在本机。下一步对照 Watch 直连 Wi‑Fi。 |
 | Watch 功能流程 | 应用配对、中文输入、离线保存、恢复去重均未运行，先完成真机 HTTPS 诊断。 |
 
 ## 2026-11-23 Mac 本机验证
