@@ -10,7 +10,8 @@ PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-
 | --- | --- |
 | 自动测试 | Node 24.19.0 的 135 项、Swift 30 项、Python 工具 17 项通过。 |
 | 无签名编译 | Xcode 27.2 的 iPhone 模拟器与通用 iOS 真机架构均编译通过，设备架构产物包含「研究随记」可执行文件。Watch 模拟器编译、原 wrapper 归档及 13 项结构检查通过。 |
-| iPhone 签名与安装 | CoreDevice 显示 iPhone 15 Pro Max / iOS 27.3、USB 已连接、开发者模式已开启。用原 Personal Team 试签名时，Xcode 报 `No Accounts` 和缺少 iPhone 开发描述文件。待用户重新登录 Xcode；真机安装未运行。 |
+| iPhone 开发签名 | CoreDevice 显示 iPhone 15 Pro Max / iOS 27.3 已经通过 USB 连接且开发者模式已开启。初次签名报 `No Accounts` 和缺少 iPhone 开发描述文件。用户登录 Xcode 后续试通过，核对 `codesign --verify --strict`、bundle ID、成品 HTTPS 配置、目标 iPhone 与开发权限。签名的应用标识、团队标识和调试权限与描述文件相符。描述文件有效至 12 月 18 日 00:40 EST。 |
+| iPhone 安装与启动 | CoreDevice 安装返回 success，设备应用列表确认「研究随记」0.2.0。通过 CoreDevice 首次启动返回 10002，底层 `SBMainWorkspace` 安全检查拒绝。待用户从主屏幕打开并核对开发者信任提示，再验证启动。 |
 | iPhone 真机验收 | 原生 App 的局域网 HTTPS、配对、中文输入、离线保存、恢复去重、实际问答未运行。模型继续由用户在 Mac 的管理界面配置。此前 iPhone Safari 的诊断在下方单独记录。 |
 
 ## 2026-12-11 现有局域网替代路径
