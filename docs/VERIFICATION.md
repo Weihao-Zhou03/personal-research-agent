@@ -11,8 +11,8 @@ PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-
 | Mac HTTPS | curl 使用本次 CA 校验证书和 IP，`GET /api/v1/diagnostics` 返回 HTTP 200、版本 `0.2.0` 和 request ID。无测试 CA 的客户端拒绝连接，不匹配的 Host 返回 403，未认证的管理 API 返回 401。恢复进程后重复诊断通过。 |
 | 设备信任 | 已生成仅含测试 CA 公钥证书的配置描述文件。待核对设备是否安装并启用信任。 |
 | Watch 续签 | 原 Personal Team 描述文件 11 月 30 日已到期。首次续签因 Xcode `No Accounts` 退出 65。用户重登 Apple Account 后，在 `146bdf5061522a86e86daac692a0943eec6ae480` 上签好开发包，构建成功，`codesign --verify --strict` 通过。已核对成品 HTTPS origin、目标 Watch 包含在开发描述文件内，有效期至 12 月 17 日 22:42 EST。 |
-| Watch 安装 | iPhone 15 Pro Max 的 USB 开发连接已恢复。Device Hub 仍将 Watch 标记为 `Currently Unavailable`。从 Mac 重连返回 CoreDevice 4000，向真机安装经过签名校验的新开发包尝试返回 CoreDevice 4016，安装未完成。 |
-| Watch 启动、诊断 | 未运行。安装待 Watch 的开发连接恢复，之后按 Watch 页面请求 ID 和代理日志核对。 |
+| Watch 安装与启动 | iPhone USB 连接恢复后，Watch 初次重连和安装分别返回 CoreDevice 4000、4016。Watch 恢复本地网络开发连接后，向真机安装已续签的局域网包成功，CoreDevice 返回应用启动进程，Device Hub 实际显示「研究随记」0.2.0。 |
+| Watch HTTPS 诊断 | 在真机的「设置与连接 → 读取真实服务响应」发起请求。系统提示该应用蜂窝数据已关闭，保持关闭。Watch 显示 `NETWORK_UNAVAILABLE`。给网关增加 TCP/TLS 阶段记录后重试，记录中只有 Mac 的对照请求成功，未见来自设备的 TCP 建连，因此无 Watch 请求 ID 可核对。需用同网 iPhone 对照测试到网关的连通性和证书信任，再复测 Watch。 |
 
 ## 2026-11-23 Mac 本机验证
 
