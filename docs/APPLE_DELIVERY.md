@@ -75,6 +75,12 @@ Watch 使用可达且受设备信任的 HTTPS origin。Mac 本机网页的 loopb
 
 本机 Xcode 27.2 已通过无签名构建。iPhone 经 USB、Apple Watch 经本地网络接入，两台设备均已配对并开启开发者模式。免费 Personal Team 开发签名、真机安装和启动已通过。首次 `codesign` 访问私钥时，用户在 macOS 系统弹窗输入「登录」钥匙串密码并点 **允许**。已安装包使用占位地址，待配置设备可达的受信 HTTPS 测试地址并重新安装。签名资料、账号信息、设备标识、原 Windows 数据及代理凭据留在私有环境。 [逐项实测结果](VERIFICATION.md#2026-11-23-mac-本机验证)
 
+### iPhone 本地试装
+
+1. 在 **Xcode → Settings → Apple Accounts** 登录 Apple Account。打开生成的 `apple/PersonalResearch.xcodeproj`，选择 `ResearchPhone`，用之前的 Personal Team 为有开发者模式的 iPhone 签名。设置独立的 `PHONE_BUNDLE_ID` 和 iPhone 可达的受信任 HTTPS `API_BASE_URL`。
+2. 在 iPhone 打开 **研究随记 → 设置与连接 → 读取真实服务响应**。Mac 服务在同一局域网时，按系统提示允许 App 访问局域网。核对版本与请求 ID，再用 **连接研究资料库 → 申请连接** 获取短码，在 Mac 的资料库管理页批准这个 iPhone 及其测试空间。
+3. 在隔离空间验证中文原文、断网保存及恢复同步。配置可用模型后继续验证 **问资料 → 研究记录**。导入、完整原文核对和人工确认写回在已登录的资料库网页完成。 [当前 iPhone 验证记录](VERIFICATION.md#2026-12-11-iphone-优先试装)
+
 ## M0A 已实现与真实构建证据
 
 - `apple/project.yml`：XcodeGen 2.46.0（提交 `8445e778451c7e44237b90281bde622d764b0084`），明确 Xcode 26.6、watchOS 10.0 Deployment Target 和共享 scheme。

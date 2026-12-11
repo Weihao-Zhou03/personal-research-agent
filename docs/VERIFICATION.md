@@ -2,6 +2,17 @@
 
 PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-10-21 的程序与 CI 基线为 `5e874f40a208ebee6f1fb11400e9950efaeb0828`。以下各轮结果按实际源码和运行环境记录。
 
+## 2026-12-11 iPhone 优先试装
+
+本轮代码 `d64608dda1acc4d183c1e243cb08059fdbd3945d` 新增独立的原生 `ResearchPhone`，复用设备范围权限、Keychain、持久待发送队列，以及已有的资料问答与简报接口。iPhone 展示短简报和引文编号。完整证据、修订及确认写回继续使用资料库网页。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 自动测试 | Node 24.19.0 的 135 项、Swift 30 项、Python 工具 17 项通过。 |
+| 无签名编译 | Xcode 27.2 的 iPhone 模拟器与通用 iOS 真机架构均编译通过，设备架构产物包含「研究随记」可执行文件。Watch 模拟器编译、原 wrapper 归档及 13 项结构检查通过。 |
+| iPhone 签名与安装 | CoreDevice 显示 iPhone 15 Pro Max / iOS 27.3、USB 已连接、开发者模式已开启。用原 Personal Team 试签名时，Xcode 报 `No Accounts` 和缺少 iPhone 开发描述文件。待用户重新登录 Xcode；真机安装未运行。 |
+| iPhone 真机验收 | 原生 App 的局域网 HTTPS、配对、中文输入、离线保存、恢复去重、实际问答未运行。模型继续由用户在 Mac 的管理界面配置。此前 iPhone Safari 的诊断在下方单独记录。 |
+
 ## 2026-12-11 现有局域网替代路径
 
 | 检查 | 实际结果 |

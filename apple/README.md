@@ -1,4 +1,6 @@
-# Apple Watch 客户端（M0A已通过 / M1待真机验收）
+# iPhone 与 Apple Watch 客户端
+
+当前优先试装 `ResearchPhone`。这是独立 iPhone App，复用现有设备配对、原文队列、问答和简报接口。建立连接后可记灵感、提问和看简报，完整报告与确认写回在资料库网页。用 `PHONE_BUNDLE_ID` 和 `API_BASE_URL` 设置本地开发构建。首次真机连接按 [iPhone 本地试装](../docs/APPLE_DELIVERY.md#iphone-本地试装) 验证。
 
 此目录新增原生 Watch 工程，不改变旧任务。Watch 不部署模型、不带模型密钥。界面包括记灵感、问资料、看简报和连接；问资料由后端能力标志控制，云模型未配置时不能新建问题；没有检索证据的任务正常说明资料不足。
 
@@ -10,7 +12,7 @@
 bash scripts/apple-check.sh
 ```
 
-脚本依次运行核心Swift单元测试、无签名模拟器build、无签名wrapper archive、真实归档结构检查。Windows本机不能执行这些Apple SDK检查。2026-10-21 [云端run39567460679](https://github.com/Weihao-Zhou03/personal-research-agent/actions/runs/39567460679)在 `196e2c4bd46461ed65bb892f8dfaca3a752efd41` 上通过23项Swift测试、Watch编译、archive和8项结构检查，包含Ask/限流新增逻辑。最终源码5e874f40a208ebee6f1fb11400e9950efaeb0828的[run39573171480](https://github.com/Weihao-Zhou03/personal-research-agent/actions/runs/39573171480)已通过30项Swift、17项Python、Watch build/archive及13项结构/配置检查；签名与真机验收未完成。
+脚本依次运行核心 Swift 单元测试、iPhone 和 Watch 无签名模拟器编译、无签名 wrapper 归档及归档结构检查。Windows 本机不能执行这些 Apple SDK 检查。2026-10-21 的 Watch 基线已通过 30 项 Swift、17 项 Python、Watch 编译与归档及 13 项结构检查。 [历史 Watch CI](https://github.com/Weihao-Zhou03/personal-research-agent/actions/runs/39573171480)
 
 客户端配置来自严格验证的非秘密JSON，构建脚本生成xcconfig并在归档后核对实际API、bundle、版本和构建号。普通CI明确使用 `apple/ci-config.json` 合成配置，不连接生产服务。真实配置从 `apple/delivery-config.example.json` 复制至忽略的 `apple/delivery-local.json`；真实后端必须使用有效HTTPS，没有ATS例外、任意重定向或内置账号。设备凭据由表端生成并保存在Keychain，不从GitHub Secrets注入设备。
 
