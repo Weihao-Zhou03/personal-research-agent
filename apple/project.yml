@@ -18,6 +18,7 @@ settings:
     DEVELOPMENT_TEAM: ''
     API_BASE_URL: 'https://agent.example.invalid'
     APP_BUNDLE_ID: 'org.example.personalresearch'
+    PHONE_BUNDLE_ID: '$(APP_BUNDLE_ID).iphone'
     WATCH_BUNDLE_ID: 'org.example.personalresearch.watchkitapp'
     GENERATE_INFOPLIST_FILE: NO
 packages:
@@ -75,6 +76,36 @@ targets:
         WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
         WKRunsIndependentlyOfCompanionApp: true
         APIBaseURL: $(API_BASE_URL)
+  ResearchPhone:
+    type: application
+    platform: iOS
+    sources:
+      - path: PhoneApp
+      - path: WatchApp/DeviceVault.swift
+      - path: WatchApp/WatchModel.swift
+      - path: WatchApp/ResearchViews.swift
+      - path: Wrapper/Assets.xcassets
+    dependencies:
+      - package: WatchCore
+        product: WatchCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
+        PRODUCT_NAME: ResearchPhone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: '1'
+        SWIFT_EMIT_LOC_STRINGS: YES
+    info:
+      path: Generated/Phone-Info.plist
+      properties:
+        CFBundleDisplayName: 研究随记
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        APIBaseURL: $(API_BASE_URL)
+        NSLocalNetworkUsageDescription: 用于连接同一网络中的研究资料库并同步笔记。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
 schemes:
   ResearchWatch:
     build:
@@ -90,3 +121,9 @@ schemes:
         PersonalResearch: all
     archive:
       config: Release
+  ResearchPhone:
+    build:
+      targets:
+        ResearchPhone: all
+    run:
+      config: Debug

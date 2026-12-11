@@ -2,6 +2,14 @@ import Foundation
 import Security
 import WatchCore
 
+enum ResearchDevice {
+#if os(iOS)
+    static let name = "iPhone"
+#else
+    static let name = "手表"
+#endif
+}
+
 struct ActiveConnection: Codable {
     let secret: String
     let identity: BackendIdentity
@@ -29,8 +37,12 @@ struct PendingPairing: Codable {
         }
         let secret = Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return Self(origin: origin, requestID: UUID().uuidString.lowercased(), secret: secret,
-            deviceName: "我的 Apple Watch")
+#if os(iOS)
+        let deviceName = "我的 iPhone"
+#else
+        let deviceName = "我的 Apple Watch"
+#endif
+        return Self(origin: origin, requestID: UUID().uuidString.lowercased(), secret: secret, deviceName: deviceName)
     }
     var request: PairingRequest {
         PairingRequest(pairingRequestID: requestID, deviceSecretHash: CredentialHash.sha256(secret), deviceName: deviceName)

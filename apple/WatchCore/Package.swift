@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "WatchCore",
-    platforms: [.macOS(.v13), .watchOS(.v10)],
+    platforms: [.iOS(.v17), .macOS(.v13), .watchOS(.v10)],
     products: [.library(name: "WatchCore", targets: ["WatchCore"])],
     targets: [
         .target(name: "WatchCore"),

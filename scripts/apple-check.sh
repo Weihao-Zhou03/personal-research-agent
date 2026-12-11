@@ -40,6 +40,11 @@ xcodebuild -project "$ROOT/apple/PersonalResearch.xcodeproj" -scheme ResearchWat
   -xcconfig "$OUTPUT/Build.xcconfig" \
   -derivedDataPath "$OUTPUT/DerivedData" CODE_SIGNING_ALLOWED=NO build \
   2>&1 | tee "$OUTPUT/watch-simulator-build.log"
+xcodebuild -project "$ROOT/apple/PersonalResearch.xcodeproj" -scheme ResearchPhone \
+  -destination 'generic/platform=iOS Simulator' -configuration Debug \
+  -xcconfig "$OUTPUT/Build.xcconfig" \
+  -derivedDataPath "$OUTPUT/DerivedData" CODE_SIGNING_ALLOWED=NO build \
+  2>&1 | tee "$OUTPUT/iphone-simulator-build.log"
 
 # Exercise the distribution wrapper before Apple accounts are available.
 # An unsigned archive is structural evidence only, not installable delivery.

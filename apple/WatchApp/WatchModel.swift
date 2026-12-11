@@ -160,7 +160,7 @@ final class WatchModel: ObservableObject {
             _ = try await outbox.enqueue(text: text, workspace: workspace, identity: active.identity, operation: operation)
             guard isCurrent(active, generation: generation) else { return false }
             await refreshItems()
-            message = "已保存在手表，待上传。"
+            message = "已保存在\(ResearchDevice.name)，待上传。"
             return true
         } catch { message = "未能保存：\(code(error))"; return false }
     }
@@ -216,7 +216,7 @@ final class WatchModel: ObservableObject {
                     }
                     let blocked = api.map { (400..<500).contains($0.status) && $0.status != 429 } ?? false
                     try await outbox.recordFailure(id: item.id, code: code(error), blocked: blocked)
-                    message = "提交结果待确认，原文仍在手表。"
+                    message = "提交结果待确认，原文仍在\(ResearchDevice.name)。"
                     if api?.status == 401 || api?.retryable == true { break }
                 }
             }
