@@ -2,6 +2,13 @@
 
 PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-10-21 的程序与 CI 基线为 `5e874f40a208ebee6f1fb11400e9950efaeb0828`。以下各轮结果按实际源码和运行环境记录。
 
+## 2026-12-11 现有局域网替代路径
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 同网链路本地 IPv6 | 00:13 EST 通过 Bonjour 公告仅指向 Mac 链路本地 IPv6 的名称，测试 TLS 入口只绑定该链路地址，诊断代理转到原隔离后端。Mac 经 IPv6、名称解析和证书校验收到 HTTP 200。Watch 使用同一临时签名诊断包请求该名称得到 `NSURLErrorDomain -1001`，IPv6 入口无该次 TCP 或 TLS 记录。IPv6 入口与公告已关闭，原 Watch 试装包重新安装和启动通过。 |
+| iPhone 只读中继原型 | 基于 `55578c244c36c949cae1186103ea7edb78a9ea10` 的本机副本编译「研究联调」。Watch 用 Watch Connectivity 向已配对 iPhone 发固定的诊断命令，iPhone 只请求 Mac 的 `GET /api/v1/diagnostics` 并回传版本和请求 ID。Xcode 的 iOS 真机架构无签名构建通过，已核对 iPhone 可执行文件、内嵌 Watch 可执行文件、bundle 关联和局域网权限说明。尚未签名、安装或从真机执行中继。此路径验证的是经手机转发的诊断，Watch 独立 HTTPS 与应用功能矩阵仍待验证。 |
+
 ## 2026-12-10 局域网 HTTPS 联调
 
 使用 `9ea043ba8f54ae2461626368e8c3624f71f977c9` 启动新的隔离 SQLite 空间。Node 后端仅监听 loopback，TLS 入口仅绑定 Mac 的私有 IPv4 地址并校验来源子网与 Host。使用短期测试 CA 签发包含该 IP 的服务端证书。证书和网络配置保留在本机，网关无公网入口。
