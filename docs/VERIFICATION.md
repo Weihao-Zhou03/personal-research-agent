@@ -16,6 +16,7 @@ PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-
 | Watch HTTPS 诊断 | 在真机的「设置与连接 → 读取真实服务响应」发起请求。系统提示该应用蜂窝数据已关闭，保持关闭。23:03 EST 在 Watch 安装测试描述文件后重试，23:08 EST 在两台设备安装后重试，23:12 EST 在用户确认 iPhone 完全信任后重试，均显示 `NETWORK_UNAVAILABLE`。网关在这些 Watch 重试窗口内无设备 TCP、TLS 或 HTTP 记录，暂无 Watch 请求 ID。Mac 同轮对照返回 200 和版本 `0.2.0`。Watch 的系统日志流未返回记录。 |
 | Watch 系统错误码 | iPhone 收到诊断后，于 23:22 EST 重新启动既有开发版并复测，Watch 仍显示 `NETWORK_UNAVAILABLE`。基于 `10f732eeca0e8f58332da2daaed9d2692ddbd3d8` 的本机副本构建、签名并安装临时诊断包。该包在诊断失败时额外显示错误域和整数码，并支持通过启动参数执行同一诊断入口。签名验证和真机安装通过。23:24 EST 用该包从真机得到 `NSURLErrorDomain -1004`（无法连接主机）。`devicectl --console` 已收到应用的诊断输出，随后在等待应用退出时达到命令超时。对应时段网关无设备 TCP、TLS 或 HTTP 记录，暂无 Watch 请求 ID。临时包保留原 URLSession 信任验证，调试改动仅在本机。 |
 | Watch 直连 Wi‑Fi 对照 | 23:43 EST，用户确认 iPhone 在系统设置中关闭蓝牙和 Wi‑Fi，USB 仍连接，Watch 的 Wi‑Fi 保持开启。CoreDevice 显示 Watch 的开发连接为 `localNetwork`，iPhone 为 `wired`。使用同一临时诊断包发起请求，Watch 进程输出 `NSURLErrorDomain -1001`（请求超时）。网关未记录相应的 TCP、TLS 或 HTTP，未取得 Watch 请求 ID。Mac 对照再次返回 HTTP 200 和版本 `0.2.0`。目前无法确定 Watch 请求停在网关前的哪一段。 |
+| Watch 双端口和路径观测 | 恢复 iPhone 的蓝牙和 Wi‑Fi 后，23:49 EST 安装本机构建的签名诊断包。从真机向同一 Mac 私有地址上的两个隔离 HTTPS 端口 `4443` 与 `8443` 发起诊断。两者在 Watch 均返回 `NSURLErrorDomain -1004` 和 POSIX `65`（`EHOSTUNREACH`），URLSession 指标无 TCP 建连和 TLS 时间戳，两侧网关均无设备记录。Watch 的 `NWPathMonitor` 同时报告 `unsatisfied`、`wifi=false`、`other=true`，这是应用当时的系统路径快照。Mac 使用同一 CA 对两个端口均收到 HTTP 200，应用防火墙查询为关闭。CoreDevice 开发隧道仍可用，其 IPv6 走独立虚拟接口。待核实手表通过系统 Wi‑Fi 设置实际加入 Mac 所在网络，再复测 HTTPS。 |
 | Watch 功能流程 | 应用配对、中文输入、离线保存、恢复去重均未运行，先完成真机 HTTPS 诊断。 |
 
 ## 2026-11-23 Mac 本机验证
