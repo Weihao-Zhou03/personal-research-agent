@@ -8,10 +8,10 @@ PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-
 
 | 检查 | 实际结果 |
 | --- | --- |
-| Mac HTTPS | curl 使用本次 CA 校验证书和 IP，`GET /api/v1/diagnostics` 返回 HTTP 200、版本 `0.2.0` 和 request ID。无测试 CA 的客户端拒绝连接，不匹配的 Host 返回 403，未认证的管理 API 返回 401。 |
-| 设备信任 | 已生成仅含测试 CA 公钥证书的配置描述文件，待用户安装并启用信任。 |
-| Watch 续签 | 原 Personal Team 描述文件 11 月 30 日已到期。尝试将局域网 HTTPS 地址写入新构建并自动续签，Xcode 退出 65，报 `No Accounts` 及缺少开发描述文件。历史签名、安装和启动成功见下节。 |
-| Watch 安装、启动、诊断 | 本轮未运行。检查时 iPhone 和 Watch 已登记，但开发连接均不可用。重登 Apple Account 后重签、安装，再核对 Watch 显示的诊断请求 ID。 |
+| Mac HTTPS | curl 使用本次 CA 校验证书和 IP，`GET /api/v1/diagnostics` 返回 HTTP 200、版本 `0.2.0` 和 request ID。无测试 CA 的客户端拒绝连接，不匹配的 Host 返回 403，未认证的管理 API 返回 401。恢复进程后重复诊断通过。 |
+| 设备信任 | 已生成仅含测试 CA 公钥证书的配置描述文件。待核对设备是否安装并启用信任。 |
+| Watch 续签 | 原 Personal Team 描述文件 11 月 30 日已到期。首次续签因 Xcode `No Accounts` 退出 65。用户重登 Apple Account 后，在 `146bdf5061522a86e86daac692a0943eec6ae480` 上签好开发包，构建成功，`codesign --verify --strict` 通过。已核对成品 HTTPS origin、目标 Watch 包含在开发描述文件内，有效期至 12 月 17 日 22:42 EST。 |
+| Watch 安装、启动、诊断 | 本轮未运行。检查时 iPhone 和 Watch 已登记，开发连接均不可用。新签名包待安装，之后核对 Watch 显示的诊断请求 ID 与代理日志。 |
 
 ## 2026-11-23 Mac 本机验证
 
