@@ -2,6 +2,17 @@
 
 PR [#1](https://github.com/Weihao-Zhou03/personal-research-agent/pull/1)。2026-10-21 的程序与 CI 基线为 `5e874f40a208ebee6f1fb11400e9950efaeb0828`。以下各轮结果按实际源码和运行环境记录。
 
+## 2026-12-10 局域网 HTTPS 联调
+
+使用 `9ea043ba8f54ae2461626368e8c3624f71f977c9` 启动新的隔离 SQLite 空间。Node 后端仅监听 loopback，TLS 入口仅绑定 Mac 的私有 IPv4 地址并校验来源子网与 Host。使用短期测试 CA 签发包含该 IP 的服务端证书。证书和网络配置保留在本机，网关无公网入口。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| Mac HTTPS | curl 使用本次 CA 校验证书和 IP，`GET /api/v1/diagnostics` 返回 HTTP 200、版本 `0.2.0` 和 request ID。无测试 CA 的客户端拒绝连接，不匹配的 Host 返回 403，未认证的管理 API 返回 401。 |
+| 设备信任 | 已生成仅含测试 CA 公钥证书的配置描述文件，待用户安装并启用信任。 |
+| Watch 续签 | 原 Personal Team 描述文件 11 月 30 日已到期。尝试将局域网 HTTPS 地址写入新构建并自动续签，Xcode 退出 65，报 `No Accounts` 及缺少开发描述文件。历史签名、安装和启动成功见下节。 |
+| Watch 安装、启动、诊断 | 本轮未运行。检查时 iPhone 和 Watch 已登记，但开发连接均不可用。重登 Apple Account 后重签、安装，再核对 Watch 显示的诊断请求 ID。 |
+
 ## 2026-11-23 Mac 本机验证
 
 克隆时工作区干净，分支和 PR #1 的 head 同为交接提交 `3ca88c7722fabd54233f7553f1cc061c94c8e8f1`，PR 开放，base 为 `main`。Mac 验证源码阶段为 `094e956392971c9108a4aa96404e73e9a8b7669a`。该阶段增加无签名脚本的显式 Xcode 路径覆盖和服务启动时的隔离 ThinkFlow 地址。核对了历史 [后端](https://github.com/Weihao-Zhou03/personal-research-agent/actions/runs/39573171787) 和 [Watch](https://github.com/Weihao-Zhou03/personal-research-agent/actions/runs/39573171480) 的公开运行与步骤状态，均为成功；本次匿名日志 ZIP 请求返回 HTTP 403，历史归档检查 JSON 仍在仓库。
