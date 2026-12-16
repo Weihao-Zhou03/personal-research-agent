@@ -108,6 +108,12 @@ targets:
         APIBaseURL: $(API_BASE_URL)
         PhoneLANAnchor: $(PHONE_LAN_CA)
         PhoneOwnerPort: $(PHONE_OWNER_PORT)
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 文本随记
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text, net.daringfireball.markdown]
         NSLocalNetworkUsageDescription: 用于连接同一网络中的研究资料库并同步笔记。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

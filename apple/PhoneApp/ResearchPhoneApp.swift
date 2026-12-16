@@ -35,6 +35,9 @@ private enum PhoneTab { case capture, research, library }
 
 private struct PhoneHomeView: View {
     @State private var tab = PhoneTab.capture
+    @State private var incoming: PhoneReview?
+    @State private var reading = false
+    @State private var openError = ""
 
     var body: some View {
         TabView(selection: $tab) {
@@ -50,6 +53,23 @@ private struct PhoneHomeView: View {
                 PhoneHistoryView().phoneToolbar()
             }.tabItem { Label("记录", systemImage: "books.vertical") }.tag(PhoneTab.library)
         }.tint(Color.agentTeal)
+        .onOpenURL { url in
+            guard !reading, incoming == nil else { return }
+            reading = true
+            Task {
+                defer { reading = false }
+                do {
+                    let value = try await PhoneTextFile.read(url, fromOpenURL: true)
+                    incoming = PhoneReview(text: value, destination: .local(nil))
+                } catch { openError = phoneImportError(error) }
+            }
+        }
+        .sheet(item: $incoming) { item in
+            PhoneReviewSheet(review: item, cancelLabel: "取消") { tab = .library }
+        }
+        .alert("未能打开文本", isPresented: Binding(get: { !openError.isEmpty }, set: { if !$0 { openError = "" } })) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text(openError) }
     }
 }
 

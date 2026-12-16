@@ -121,3 +121,33 @@ final class PhoneLibraryTests: XCTestCase {
         XCTAssertTrue(NoteMatch.search("单用户", in: [.preview(preview)]).isEmpty)
     }
 }
+
+extension PhoneLibraryTests {
+    func testPhoneFileImportPreservesMarkdownAndUTF8AtTheBoundary() async throws {
+        let (directory, box, _) = try makeStore()
+        let file = directory.appending(path: "中文测试.md")
+        for sample in ["# 记录\r\n" + text, String(repeating: "🌿", count: 4000)] {
+            try Data(sample.utf8).write(to: file)
+            let value = try await PhoneTextFile.read(file)
+            XCTAssertTrue(value.utf8.elementsEqual(sample.utf8))
+        }
+        let snapshot = await box.snapshot()
+        XCTAssertTrue(snapshot.localNotes.isEmpty && snapshot.items.isEmpty, "Import must wait for review")
+    }
+
+    func testPhoneFileImportRejectsPartialBinaryExternalAndOverlongContent() async throws {
+        let (directory, _, _) = try makeStore()
+        let file = directory.appending(path: "note.txt")
+        for bytes in [Data(), Data([0xff, 0xfe]), Data([65, 0, 66]), Data("  \n".utf8),
+                      Data(String(repeating: "张", count: 4001).utf8), Data(repeating: 65, count: 16001)] {
+            try bytes.write(to: file)
+            do { _ = try await PhoneTextFile.read(file); XCTFail("Invalid file accepted") }
+            catch { XCTAssertTrue(error is WatchCoreError) }
+        }
+        try Data(text.utf8).write(to: file)
+        for url in [file, directory, URL(string: "https://example.invalid/import.md")!] {
+            do { _ = try await PhoneTextFile.read(url, fromOpenURL: true); XCTFail("External path accepted") }
+            catch { XCTAssertEqual(error as? WatchCoreError, .invalidText) }
+        }
+    }
+}

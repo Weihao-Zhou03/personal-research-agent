@@ -12,10 +12,19 @@ struct PhoneReview: Identifiable {
     let destination: Destination
 }
 
+func phoneImportError(_ error: Error) -> String {
+    switch error as? WatchCoreError {
+    case .textTooLong: return "文件超过 4,000 字。请分成几条随记，或在 Mac 导入完整资料。"
+    case .invalidText: return "请选择非空的 UTF-8 文本或 Markdown 文件。也可从随记页点「导入文本」。"
+    default: return "文件读取失败，请确认它已下载并可访问。"
+    }
+}
+
 struct PhoneReviewSheet: View {
     @EnvironmentObject private var model: WatchModel
     @Environment(\.dismiss) private var dismiss
     let review: PhoneReview
+    var cancelLabel = "返回修改"
     let didSave: () -> Void
     @State private var saving = false
     @State private var error = ""
@@ -51,7 +60,7 @@ struct PhoneReviewSheet: View {
             .navigationTitle("核对内容")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("返回修改") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .cancellationAction) { Button(cancelLabel) { dismiss() }.disabled(saving) }
             }
             .safeAreaInset(edge: .bottom) {
                 VStack {
@@ -97,6 +106,7 @@ struct PhoneCaptureView: View {
     @State private var text = ""
     @State private var localOnly = true
     @State private var importing = false
+    @State private var reading = false
     @State private var importError = ""
     @State private var review: PhoneReview?
     @FocusState private var focused: Bool
@@ -113,8 +123,8 @@ struct PhoneCaptureView: View {
                         Label("记灵感", systemImage: "pencil.line").font(.headline).foregroundStyle(Color.agentTeal)
                         Spacer()
                         Button { importing = true } label: {
-                            Label("导入文本", systemImage: "doc.badge.plus").font(.subheadline)
-                        }.disabled(!text.isEmpty)
+                            Label(reading ? "读取中…" : "导入文本", systemImage: "doc.badge.plus").font(.subheadline)
+                        }.disabled(!text.isEmpty || reading)
                     }
                     TextField("写下一个想法，或用键盘听写…", text: $text, axis: .vertical)
                         .font(.body).lineLimit(5...12).focused($focused)
@@ -184,21 +194,20 @@ struct PhoneCaptureView: View {
         }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.plainText, UTType(filenameExtension: "md") ?? .text]) { result in
-            do {
-                let url = try result.get()
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let handle = try FileHandle(forReadingFrom: url)
-                defer { try? handle.close() }
-                let data = try handle.read(upToCount: 16001) ?? Data()
-                guard data.count <= 16000, let value = String(data: data, encoding: .utf8),
-                      value.unicodeScalars.count <= 4000, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    importError = "请选择非空的 UTF-8 文本或 Markdown 文件，最多 4,000 字。"
-                    return
-                }
-                text = value
-                localOnly = true
-            } catch { importError = "文件读取失败，请确认文件可以访问。" }
+            reading = true
+            Task {
+                defer { reading = false }
+                do {
+                    let value = try await PhoneTextFile.read(result.get())
+                    guard text.isEmpty else {
+                        importError = "已保留刚才输入的内容。请先保存这条随记，再导入文件。"
+                        return
+                    }
+                    text = value
+                    localOnly = true
+                } catch let error as CocoaError where error.code == .userCancelled { return }
+                catch { importError = phoneImportError(error) }
+            }
         }
         .alert("导入未完成", isPresented: Binding(get: { !importError.isEmpty }, set: { if !$0 { importError = "" } })) {
             Button("知道了", role: .cancel) {}
