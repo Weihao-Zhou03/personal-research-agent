@@ -1,0 +1,69 @@
+{
+  "search": {
+    "schema_version": "1",
+    "workspace_id": "ws_test",
+    "corpus_revision_id": "rev_test",
+    "excerpts": [
+      {
+        "id": "E1",
+        "title": "原始中文研究资料",
+        "kind": "import",
+        "source_version_id": "sv_test",
+        "read_at": "2026-10-21T09:00:00.000Z",
+        "quote": "  中文模型研究资料：模型使用中文资料检索。🙂\n仅限单用户串行的合成测试。  ",
+        "start": 0,
+        "end": 39,
+        "sha256": "db7c7f52a6e0f17ed6142253c2fce28141e26d9e78e75ca524b522fcb648ac51",
+        "chunk_sha256": "db7c7f52a6e0f17ed6142253c2fce28141e26d9e78e75ca524b522fcb648ac51"
+      }
+    ]
+  },
+  "report": {
+    "schema_version": "1",
+    "workspace_id": "ws_test",
+    "corpus_revision_id": "rev_test",
+    "excerpts": [
+      {
+        "id": "E1",
+        "title": "原始中文研究资料",
+        "kind": "import",
+        "source_version_id": "sv_test",
+        "read_at": "2026-10-21T09:00:00.000Z",
+        "quote": "  中文模型研究资料：模型使用中文资料检索。🙂\n仅限单用户串行的合成测试。  ",
+        "start": 0,
+        "end": 39,
+        "sha256": "db7c7f52a6e0f17ed6142253c2fce28141e26d9e78e75ca524b522fcb648ac51",
+        "chunk_sha256": "db7c7f52a6e0f17ed6142253c2fce28141e26d9e78e75ca524b522fcb648ac51"
+      }
+    ],
+    "job_id": "job_01234567-89ab-4cde-8fab-0123456789ab",
+    "result_revision": 1,
+    "answer_status": "answered",
+    "watch_brief": {
+      "headline": "中文模型研究",
+      "bullets": [
+        {
+          "text": "中文模型依据检索资料回答。",
+          "citation_ids": [
+            "E1"
+          ]
+        }
+      ]
+    },
+    "sections": [
+      {
+        "heading": "资料说明",
+        "statements": [
+          {
+            "kind": "fact",
+            "text": "模型使用中文资料检索。",
+            "citation_ids": [
+              "E1"
+            ]
+          }
+        ]
+      }
+    ],
+    "limitations": []
+  }
+}

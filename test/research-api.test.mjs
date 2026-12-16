@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
@@ -80,9 +80,9 @@ async function fixture(t) {
     }
     return {app,request,owner,port,origin};
   }
-  async function pair(client,owner,{workspaceIds=[workspace.id]}={}) {
+  async function pair(client,owner,{workspaceIds=[workspace.id],evidence}={}) {
     const secret=randomSecret(),pending=await client.request('/api/v1/pairings',{pairing_request_id:randomUUID(),device_secret_hash:sha256(secret),device_name:'HTTP测试手表'});assert.equal(pending.status,201);
-    assert.equal((await owner.request(`/pairings/${pending.body.pairing_id}/approve`,{allowed_workspace_ids:workspaceIds,default_workspace_id:workspaceIds[0]})).status,200);
+    assert.equal((await owner.request(`/pairings/${pending.body.pairing_id}/approve`,{allowed_workspace_ids:workspaceIds,default_workspace_id:workspaceIds[0],enable_evidence:evidence})).status,200);
     const identity=await client.request('/api/v1/watch/me',undefined,{headers:{Authorization:`Bearer ${secret}`}});assert.equal(identity.status,200);
     return {headers:{Authorization:`Bearer ${secret}`},id:identity.body.device_id,identity:identity.body};
   }
@@ -174,4 +174,77 @@ test('An Ask HTTP response discarded at headers does not interrupt its durable w
   });
   const persisted=f.control.db.prepare('SELECT id FROM research_jobs').get();assert.ok(persisted);await f.completed(owner,persisted.id);
   const replay=await f.ask(c,device,body,key);assert.equal(replay.status,200);assert.equal(replay.body.job_id,persisted.id);assert.equal(f.native.modelCalls,1);assert.equal(f.control.db.prepare('SELECT count(*) n FROM research_jobs').get().n,1);
+});
+
+test('Phone excerpts require an explicit grant, never expand to another space, and work without a model',async t=>{
+  const f=await fixture(t),c=await f.start({researchModelConfig:{}}),owner=await c.owner(),device=await f.pair(c,owner);
+  const space=f.workspace.id,other=f.capture.createWorkspace('私有材料');
+  const settings=(extra={})=>owner.request('/devices/'+device.id+'/settings',{allowed_workspace_ids:[space],default_workspace_id:space,...extra});
+  const read=(body,as=device)=>c.request('/api/v1/watch/search',{workspace_id:space,question:'中文模型',...body},{headers:as.headers});
+  assert.equal(device.identity.capabilities.evidence,false);
+  assert.equal((await read({})).status,403);
+  assert.equal((await settings({enable_evidence:'true'})).status,422);
+  assert.equal((await settings({enable_evidence:true,enable_ask:false})).status,200);
+  assert.deepEqual((await read({})).body,{schema_version:'1',workspace_id:space,corpus_revision_id:null,excerpts:[]});
+  await f.importSource(owner);
+  await f.importSource(owner,other,'中文模型私有资料，不得泄露');
+  assert.equal((await read({workspace_id:other.id})).status,403);
+  for (const invalid of [{question:' \n'},{question:'测'.repeat(1001)},{limit:200},{workspace_id:[]},{corpus_revision_id:'old'}]) {
+    assert.equal((await read(invalid)).status,422);
+  }
+  const search=await read({});
+  assert.equal(search.status,200);
+  assert.equal(search.body.excerpts.length,1);
+  assert.ok(!search.text.includes('不得泄露'));
+  assert.equal((await f.ask(c,device,{workspace_id:space,question:'中文模型',created_at_client:clientTime})).status,403);
+  await settings({enable_ask:true});
+  assert.equal((await read({})).status,200);
+  await settings({allowed_workspace_ids:[space,other.id]});
+  assert.equal((await read({})).status,403);
+  const enabled=await f.pair(c,owner,{evidence:true});
+  assert.equal(enabled.identity.capabilities.evidence,true);
+  assert.equal((await read({},enabled)).status,200);
+  await owner.request('/devices/'+enabled.id+'/revoke',{});
+  assert.equal((await read({},enabled)).status,401);
+  assert.equal(f.native.modelCalls,0);
+  assert.equal(f.control.db.prepare('SELECT count(*) n FROM research_jobs').get().n,0);
+});
+
+test('Phone report uses only cited frozen excerpts and the current revision, validates hash and needs both grants',async t=>{
+  const f=await fixture(t),c=await f.start(),owner=await c.owner(),device=await f.pair(c,owner,{evidence:true});
+  const contract=JSON.parse(await readFile(new URL('./fixtures/phone-evidence-contract.json',import.meta.url),'utf8'));
+  const space=f.workspace.id;
+  const settings=extra=>owner.request('/devices/'+device.id+'/settings',{allowed_workspace_ids:[space],default_workspace_id:space,...extra});
+  await f.importSource(owner,f.workspace,contract.search.excerpts[0].quote);
+  const search=()=>c.request('/api/v1/watch/search',{workspace_id:space,question:'中文模型'},{headers:device.headers});
+  const result=(await search()).body, excerpt=result.excerpts[0];
+  assert.deepEqual(result,{...contract.search,workspace_id:space,corpus_revision_id:result.corpus_revision_id,
+    excerpts:[{...contract.search.excerpts[0],source_version_id:excerpt.source_version_id}]});
+  const accepted=await f.ask(c,device,{workspace_id:space,question:'中文模型',created_at_client:clientTime});
+  const job=await f.completed(owner,accepted.body.job_id), first=job.results[0];
+  const report=(id=job.job_id)=>c.request('/api/v1/watch/jobs/'+id+'/report',undefined,{headers:device.headers});
+  const source=job.evidence[0];
+  const changed=await owner.request('/workspaces/'+space+'/sources',{title:'新版本',text:'中文模型资料已经变化。',source_id:source.source_id});
+  assert.equal(changed.status,201);
+  assert.notEqual((await search()).body.corpus_revision_id,result.corpus_revision_id);
+  const response=await report();
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body,{...contract.report,workspace_id:space,job_id:job.job_id,corpus_revision_id:result.corpus_revision_id,excerpts:[excerpt]});
+  const edited=structuredClone(first.result);
+  edited.watch_brief.headline='仅限单用户串行的合成测试';
+  edited.limitations=['仅限单用户串行，不代表多人并发。'];
+  assert.equal((await owner.request('/jobs/'+job.job_id+'/result',{result_revision:1,expected_content_hash:first.content_hash,result:edited})).status,200);
+  const revised=(await report()).body;
+  assert.equal(revised.result_revision,2);
+  assert.deepEqual(revised.limitations,edited.limitations);
+  assert.deepEqual(revised.excerpts,[excerpt]);
+  await settings({enable_evidence:false});
+  assert.equal((await report()).status,403);
+  assert.equal((await c.request('/api/v1/watch/jobs/'+job.job_id+'/brief',undefined,{headers:device.headers})).body.citations[0].quote,undefined);
+  await settings({enable_ask:false,enable_evidence:true});
+  assert.equal((await report()).status,403);
+  await settings({enable_ask:true});
+  f.control.db.prepare("UPDATE research_results SET content_hash='bad' WHERE job_id=? AND result_revision=2").run(job.job_id);
+  assert.equal((await report()).body.error.code,'INVALID_RESULT');
+  assert.equal(f.native.modelCalls,1);
 });

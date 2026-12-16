@@ -22,12 +22,12 @@ test('iPhone LAN listener accepts only a private IPv4 subnet matching its interf
 test('LAN proxy forwards only the explicit device routes with the right verb', () => {
   const uuid = '01234567-89ab-4def-89ab-0123456789ab';
   for (const suffix of ['diagnostics','pairings/pair_'+uuid,'watch/me','watch/feed?limit=20&cursor=123%2B',
-    'watch/jobs/job_'+uuid,'watch/jobs/job_'+uuid+'/brief']) {
+    'watch/jobs/job_'+uuid,'watch/jobs/job_'+uuid+'/brief','watch/jobs/job_'+uuid+'/report']) {
     const path = '/api/v1/'+suffix;
     assert.equal(phoneRoute('GET',path),path);
     assert.equal(phoneRoute('POST',path),undefined);
   }
-  for (const suffix of ['pairings','watch/asks','watch/captures']) {
+  for (const suffix of ['pairings','watch/asks','watch/captures','watch/search']) {
     const path = '/api/v1/'+suffix;
     assert.equal(phoneRoute('POST',path),path);
     assert.equal(phoneRoute('GET',path),undefined);

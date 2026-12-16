@@ -54,6 +54,7 @@
     for(const id of ['pair-name','pair-time','pair-status','revoke-description'])$(id).textContent='';
     $('pair-details').hidden = true;
     $('pair-code').value = '';
+    $('pair-evidence').checked = false;
     $('space-name').value = '';
     if ($('revoke-dialog').open) $('revoke-dialog').close();
   }
@@ -189,8 +190,13 @@
         const label=element('label','','默认空间'),select=element('select');
         const available=spaces.filter(space=>device.allowed_workspace_ids.includes(space.id));
         select.replaceChildren(...available.map(space=>{const option=element('option','',space.name);option.value=space.id;return option;}));select.value=device.default_workspace_id;label.append(select);
-        const enable=element('input');enable.type='checkbox';enable.checked=device.scopes.includes('ask');const enableLabel=element('label','','允许资料问答');enableLabel.prepend(enable);
-        const update=element('button','text-button','保存设备设置');update.type='button';update.addEventListener('click',()=>action(`settings-${device.id}`,[update,select,enable],async()=>{await api(`/devices/${encodeURIComponent(device.id)}/settings`,{method:'POST',body:{allowed_workspace_ids:device.allowed_workspace_ids,default_workspace_id:select.value,enable_ask:enable.checked}});notice('设备设置已保存；已入队内容仍属于原空间。');await loadDashboard();}));body.append(label,enableLabel,update);
+        const enable=element('input');enable.type='checkbox';enable.checked=device.scopes.includes('ask');const enableLabel=element('label','evidence-toggle','允许资料问答');enableLabel.prepend(enable);
+        const evidence=element('input');
+        evidence.type='checkbox';
+        evidence.checked=device.scopes.includes('evidence');
+        const evidenceLabel=element('label','evidence-toggle','允许检索原文和核对报告引用');
+        evidenceLabel.prepend(evidence);
+        const update=element('button','text-button','保存设备设置');update.type='button';update.addEventListener('click',()=>action(`settings-${device.id}`,[update,select,enable,evidence],async()=>{await api(`/devices/${encodeURIComponent(device.id)}/settings`,{method:'POST',body:{allowed_workspace_ids:device.allowed_workspace_ids,default_workspace_id:select.value,enable_ask:enable.checked,enable_evidence:evidence.checked}});notice('设备设置已保存；已入队内容仍属于原空间。');await loadDashboard();}));body.append(label,enableLabel,evidenceLabel,update);
       }
       if (device.expires_at) body.append(element('p', '', `凭据有效至 ${date(device.expires_at)}`));
       if (device.revoked_at) body.append(element('p', '', `撤销于 ${date(device.revoked_at)}`));
@@ -270,6 +276,7 @@
     if (!/^[A-Z2-9]{8}$/.test(code)) return notice('请输入设备上显示的 8 位配对码。', true);
     action('lookup', [$('lookup-submit'), $('pair-code')], async () => {
       pairing = null; $('pair-details').hidden = true;
+      $('pair-evidence').checked = false;
       $('scope-options').replaceChildren();
       pairing = await api('/pairings/lookup', {method:'POST', body:{user_code:code}});
       renderPairing();
@@ -283,7 +290,7 @@
     const defaultId = $('default-workspace').value;
     if (!allowed.length || !allowed.includes(defaultId)) return notice('请选择至少一个允许空间，并设置其中一个为默认空间。', true);
     action('pair-decision', [$('approve'), $('deny'), $('lookup-submit')], async () => {
-      const result = await api(`/pairings/${encodeURIComponent(pairing.pairing_id)}/approve`, {method:'POST', body:{allowed_workspace_ids:allowed, default_workspace_id:defaultId}});
+      const result = await api(`/pairings/${encodeURIComponent(pairing.pairing_id)}/approve`, {method:'POST', body:{allowed_workspace_ids:allowed, default_workspace_id:defaultId, enable_evidence:$('pair-evidence').checked}});
       pairing = {...pairing, status:result.status}; renderPairing();
       await loadDashboard(); notice('设备已批准。设备联网后会取得授权与默认研究空间。');
     });
