@@ -153,11 +153,53 @@ struct JobDetailView: View {
 
 struct ConnectionView: View {
     @EnvironmentObject private var model: WatchModel
+#if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+    @State private var previousDevice: String?
+    @State private var didConnect = false
+
+    private var localOwner: String? {
+#if DEBUG
+        guard let anchor = Bundle.main.object(forInfoDictionaryKey: "PhoneLANAnchor") as? String, !anchor.isEmpty,
+              let value = Bundle.main.object(forInfoDictionaryKey: "PhoneOwnerPort") as? String,
+              let port = Int(value), (1024...65535).contains(port) else { return nil }
+        return "http://127.0.0.1:\(port)/owner"
+#else
+        return nil
+#endif
+    }
+#endif
     var body: some View {
         List {
+#if os(iOS)
+            if didConnect, let space = model.workspace {
+                Section {
+                    Label("已连接 \(space.name)", systemImage: "checkmark.circle.fill").foregroundStyle(Color.agentTeal)
+                    Text("保存前可以选择「仅此 iPhone」或资料库空间。已有本机随记不会自动上传。")
+                    Button("完成") { dismiss() }.buttonStyle(.borderedProminent)
+                }
+            } else if let localOwner {
+                Section("准备 Mac") {
+                    Text("让 Mac 和 iPhone 加入同一局域网，启动智能助手服务。")
+                    Text("只在 Mac 浏览器打开以下地址，用资料库管理员密码登录。")
+                    Text(verbatim: localOwner).font(.callout.monospaced()).textSelection(.enabled)
+                }
+                if model.pending == nil {
+                    Section("验证连接") {
+                        Button(model.diagnosing ? "正在检查…" : "检查 Mac 连接") { Task { await model.diagnose() } }
+                            .disabled(model.diagnosing)
+                        Text(model.diagnostic).font(.footnote).textSelection(.enabled)
+                    }
+                }
+            }
+#endif
             if let pending = model.pending {
                 Text(pending.userCode ?? "请求尚未确认").font(.title2.monospaced()).accessibilityLabel("配对码 \(pending.userCode ?? "等待请求")")
-                if let expiry = pending.expiresAt { Text("有效期至 \(expiry)").font(.footnote) }
+                if let expiry = pending.expiresAt {
+                    if let date = try? Date(expiry, strategy: .iso8601.time(includingFractionalSeconds: true)) {
+                        Text("有效期至 \(date.formatted(date: .omitted, time: .standard))").font(.footnote)
+                    } else { Text("有效期至 \(expiry)").font(.footnote) }
+                }
                 if let url = pending.approvalURL {
 #if os(iOS)
                     if let destination = URL(string: url) { Link("打开资料库管理页", destination: destination) }
@@ -166,15 +208,33 @@ struct ConnectionView: View {
 #endif
                 }
                 Text("在 Mac 打开资料库管理页，输入上面的配对码，核对设备名、时间和空间后批准。")
+#if os(iOS)
+                Text("需要查 Mac 原文时，请在批准前勾选「允许检索原文和核对报告引用」。")
+                    .font(.footnote).foregroundStyle(.secondary)
+#endif
                 Button("核对批准状态") { Task { await model.checkPairing() } }.disabled(model.busy)
                 Button("重试原请求") { Task { await model.startPairing() } }.disabled(model.busy)
                 Button("放弃本次配对", role: .destructive) { model.cancelPendingPairing() }.disabled(model.busy)
             } else {
+#if os(iOS)
+                if !didConnect {
+                    Section("配对 iPhone") {
+                        Text("申请后会显示 8 位配对码。请只在自己的 Mac 上输入，10 分钟内有效。")
+                        Button(model.busy ? "请稍候…" : "申请连接") { Task { await model.startPairing() } }
+                            .buttonStyle(.borderedProminent).disabled(model.busy)
+                    }
+                }
+#else
                 Text("连接后可以保存灵感；离线内容会保留在\(ResearchDevice.name)。")
                 Button("申请连接") { Task { await model.startPairing() } }.disabled(model.busy)
+#endif
             }
             Text(model.message).font(.footnote)
         }.navigationTitle("连接")
+#if os(iOS)
+        .onAppear { previousDevice = model.active?.deviceID }
+        .onChange(of: model.active?.deviceID) { _, id in didConnect = id != nil && id != previousDevice }
+#endif
         .task(id: model.pending?.pairingID) {
             // A bounded foreground task. Navigation/background cancels this view task.
             for _ in 0..<12 {
@@ -198,8 +258,13 @@ struct SettingsView: View {
                     ForEach(active.allowedWorkspaces) { Text($0.name).tag($0.id) }
                 }
                 Button("同步") { Task { await model.sync() } }.disabled(model.busy)
+#if os(iOS)
+                LabeledContent("检索原文", value: model.evidenceAvailable ? "已允许" : "未授权")
+                LabeledContent("AI 问答", value: model.askAvailable ? "可用" : "待配置")
+                if let problem = model.connectionIssue { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+#endif
             }
-            NavigationLink("连接 / 重新配对", destination: ConnectionView())
+            NavigationLink(model.pending != nil ? "继续配对" : (model.active == nil ? "连接资料库" : "重新配对"), destination: ConnectionView())
             Section("服务检查") {
                 Text("版本 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")")
                 Text(model.diagnostic).font(.footnote)

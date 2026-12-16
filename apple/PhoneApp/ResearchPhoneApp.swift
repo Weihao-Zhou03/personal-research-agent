@@ -97,8 +97,8 @@ struct PhoneConnectionRow: View {
             NavigationLink(destination: ConnectionView()) {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("连接 Mac 资料库").font(.headline)
-                        Text("配对后可以同步随记、检索资料和提问。")
+                        Text(model.pending == nil ? "连接 Mac 资料库" : "继续配对").font(.headline)
+                        Text(model.pending == nil ? "配对后可同步随记。检索原文需授权，AI 问答需配置模型。" : "在 Mac 输入 8 位配对码，核对后批准。")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 } icon: {

@@ -93,6 +93,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
         PRODUCT_NAME: ResearchPhone
         PHONE_LAN_CA: ''
+        PHONE_OWNER_PORT: '4319'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: '1'
         SWIFT_EMIT_LOC_STRINGS: YES
@@ -100,11 +101,13 @@ targets:
       path: Generated/Phone-Info.plist
       properties:
         CFBundleDisplayName: 智能助手
+        CFBundleName: 智能助手
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         APIBaseURL: $(API_BASE_URL)
         PhoneLANAnchor: $(PHONE_LAN_CA)
+        PhoneOwnerPort: $(PHONE_OWNER_PORT)
         NSLocalNetworkUsageDescription: 用于连接同一网络中的研究资料库并同步笔记。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
