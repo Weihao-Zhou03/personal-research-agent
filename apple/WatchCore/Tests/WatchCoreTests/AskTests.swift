@@ -193,7 +193,7 @@ extension AskTests {
     private func phoneFixture(_ key: String) throws -> [String: Any] {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
-        let data = try Data(contentsOf: root.appending(path: "test/fixtures/phone-evidence-contract.json"))
+        let data = try Data(contentsOf: root.appending(path: "test/fixtures/watch-phone-evidence-contract.json"))
         return (try JSONSerialization.jsonObject(with: data) as! [String: Any])[key] as! [String: Any]
     }
 

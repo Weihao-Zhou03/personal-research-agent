@@ -3,7 +3,8 @@ import SwiftUI
 import WatchCore
 
 /// A separately compiled device test. Never loads the user's vault, notebook
-/// or outbox, and never sends a note. The only request is GET /diagnostics.
+/// or outbox. Standard smoke tests only request GET /diagnostics. The separate
+/// PHONE_FIXTURE_FLOW build additionally requires a dedicated test pairing.
 struct PhoneDeviceChecks: View {
     @State private var status = "正在验证…"
     @State private var started = false
@@ -31,7 +32,13 @@ struct PhoneDeviceChecks: View {
             return
         }
         let directory = URL.cachesDirectory.appending(path: "PhoneChecks-\(token.uuidString)", directoryHint: .isDirectory)
-        let receipt = directory.appending(path: "result.json")
+        #if PHONE_FIXTURE_FLOW
+        if let index = args.firstIndex(of: "--fixture-stage"), index + 1 < args.count {
+            status = await PhoneFixtureFlow.run(args[index + 1], token: token, directory: directory)
+            return
+        }
+        #endif
+        let receipt = directory.appending(path: args.contains("--reopen-check") ? "reopen.json" : "save.json")
         var results = ["build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""]
         do {
             let store = try Outbox(directory: directory)

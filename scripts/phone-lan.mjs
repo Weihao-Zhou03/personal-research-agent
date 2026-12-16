@@ -32,7 +32,10 @@ if (leaf.checkHost(name,{subject:'never',wildcards:false}) !== name || Date.pars
     !leaf.verify(new X509Certificate(readFileSync(join(tls,'ca.pem'))).publicKey)) {
   throw new Error('Generate a new local certificate and rebuild the iPhone Debug app');
 }
-const thinkflowClient = new ThinkFlowClient({baseUrl:process.env.PERSONAL_AGENT_THINKFLOW_BASE_URL || 'http://127.0.0.1:18437'});
+const thinkflowClient = new ThinkFlowClient({
+  baseUrl:process.env.PERSONAL_AGENT_THINKFLOW_BASE_URL || 'http://127.0.0.1:18437',
+  userId:process.env.PERSONAL_AGENT_THINKFLOW_USER_ID || 'local'
+});
 const app = await createApp({dataDir, mode:'local', storage:'sqlite', detectProxy:false, thinkflowClient});
 const log = event => console.log(JSON.stringify({at:new Date().toISOString(),...event}));
 const gateway = followPhoneInterface({readInterface, port, log,

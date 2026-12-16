@@ -212,7 +212,7 @@ test('Phone excerpts require an explicit grant, never expand to another space, a
 
 test('Phone report uses only cited frozen excerpts and the current revision, validates hash and needs both grants',async t=>{
   const f=await fixture(t),c=await f.start(),owner=await c.owner(),device=await f.pair(c,owner,{evidence:true});
-  const contract=JSON.parse(await readFile(new URL('./fixtures/phone-evidence-contract.json',import.meta.url),'utf8'));
+  const contract=JSON.parse(await readFile(new URL('./fixtures/watch-phone-evidence-contract.json',import.meta.url),'utf8'));
   const space=f.workspace.id;
   const settings=extra=>owner.request('/devices/'+device.id+'/settings',{allowed_workspace_ids:[space],default_workspace_id:space,...extra});
   await f.importSource(owner,f.workspace,contract.search.excerpts[0].quote);
