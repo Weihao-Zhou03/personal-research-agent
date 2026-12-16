@@ -7,6 +7,11 @@ final class WatchModel: ObservableObject {
     @Published private(set) var active: ActiveConnection?
     @Published private(set) var pending: PendingPairing?
     @Published private(set) var items: [OutboxItem] = []
+    @Published private(set) var localNotes: [LocalNote] = []
+    @Published private(set) var connectionIssue: String?
+    @Published private(set) var lastContact: Date?
+    @Published private(set) var diagnosing = false
+    private var syncRequested = false
     @Published private(set) var feed: [FeedItem] = []
     @Published private(set) var feedDate: Date?
     @Published private(set) var nextFeedCursor: String?
@@ -27,7 +32,7 @@ final class WatchModel: ObservableObject {
     private var requests: [ObjectIdentifier: APIClient] = [:]
 
     var workspace: Workspace? {
-        active?.allowedWorkspaces.first { $0.id == selectedWorkspaceID } ?? active?.defaultWorkspace
+        active?.allowedWorkspaces.first { $0.id == selectedWorkspaceID } ?? active?.defaultWorkspace ?? active?.allowedWorkspaces.first
     }
     var pendingCount: Int { items.filter { $0.state != .acknowledged }.count }
     var askAvailable: Bool { active?.askAvailable == true }
@@ -46,7 +51,7 @@ final class WatchModel: ObservableObject {
                 active = nil
                 message = "服务地址改变，请重新连接。旧原文已冻结。"
             }
-            selectedWorkspaceID = active?.defaultWorkspace?.id ?? ""
+            selectedWorkspaceID = workspace?.id ?? ""
             if pending?.origin != configuredOrigin { pending = nil }
             loadFeed(); loadJobs()
         } catch { message = "本地保存不可用。请保留应用数据，暂勿卸载。" }
@@ -59,21 +64,24 @@ final class WatchModel: ObservableObject {
     }
     func refreshItems() async {
         let generation = contentGeneration
-        let latest = await outbox?.allItems() ?? []
+        guard let latest = await outbox?.snapshot() else { return }
         guard contentGeneration == generation else { return }
-        items = latest
+        items = latest.items
+        localNotes = latest.localNotes
     }
 
     func diagnose() async {
+        guard !diagnosing else { return }
+        diagnosing = true; defer { diagnosing = false }
         do {
             let client = try trackedClient(origin: origin); defer { untrack(client) }
             let result = try await client.diagnostics()
             diagnostic = "服务 \(result.version)\n请求 \(result.requestID)"
-        } catch { diagnostic = "服务不可达：\(code(error))" }
+        } catch { diagnostic = "服务不可达：\(problem(error))" }
     }
 
     func startPairing() async {
-        guard foreground, !busy, !deletingLocalContent else { return }; busy = true; defer { busy = false }
+        guard foreground, !busy, !deletingLocalContent else { return }; busy = true; defer { endOperation() }
         let generation = contentGeneration
         do {
             let client = try trackedClient(origin: origin); defer { untrack(client) }
@@ -91,21 +99,19 @@ final class WatchModel: ObservableObject {
             guard response.schemaVersion == "1" else { throw WatchCoreError.unsupportedSchema }
             value.pairingID = response.pairingID; value.userCode = response.userCode
             value.expiresAt = response.expiresAt
-            if let link = response.approvalURL, let url = URL(string: link),
-               url.scheme == "https", url.host == URL(string: client.origin)?.host,
-               url.port == URL(string: client.origin)?.port { value.approvalURL = link }
+            if response.approvalURL == client.origin + "/owner#pair" { value.approvalURL = response.approvalURL }
             try DeviceVault.save(value, account: "pending"); pending = value
             message = "请在已登录的网页核对并批准。"
             try await applyPairing(response, pending: value)
         } catch {
             guard contentGeneration == generation else { return }
-            message = "连接未完成：\(code(error))。可安全重试。"
+            message = "连接未完成：\(problem(error))。可安全重试。"
         }
     }
 
     func checkPairing() async {
         guard foreground, !busy, !deletingLocalContent, let value = pending, let id = value.pairingID else { return }
-        busy = true; defer { busy = false }
+        busy = true; defer { endOperation() }
         let generation = contentGeneration
         do {
             let client = try trackedClient(origin: value.origin); defer { untrack(client) }
@@ -114,7 +120,7 @@ final class WatchModel: ObservableObject {
             try await applyPairing(response, pending: value)
         } catch {
             guard contentGeneration == generation else { return }
-            message = "配对状态未确认：\(code(error))"
+            message = "配对状态未确认：\(problem(error))"
         }
     }
 
@@ -132,14 +138,17 @@ final class WatchModel: ObservableObject {
                   let allowed = response.allowedWorkspaces else { throw APIError(code: "INVALID_RESPONSE") }
             let identity = try BackendIdentity(backendOrigin: value.origin, deploymentID: deployment, ownerID: owner)
             let next = ActiveConnection(secret: value.secret, identity: identity, deviceID: device,
-                defaultWorkspace: response.defaultWorkspace, allowedWorkspaces: allowed, askAvailable: nil, expiresAt: expires)
+                defaultWorkspace: response.defaultWorkspace, allowedWorkspaces: allowed, askAvailable: response.capabilities?.ask,
+                evidenceAvailable: response.capabilities?.evidence, expiresAt: expires)
             try DeviceVault.save(next, account: "active") // Commit identity and secret in a single Keychain update.
-            active = next; selectedWorkspaceID = next.defaultWorkspace?.id ?? ""
+            active = next; selectedWorkspaceID = next.defaultWorkspace?.id ?? allowed.first?.id ?? ""
+            connectionIssue = nil; lastContact = Date()
             contentGeneration = UUID()
             feed = []; feedDate = nil; nextFeedCursor = nil; jobStatuses = [:]; briefs = [:]; jobReadDates = [:]
             loadFeed(); loadJobs()
             try DeviceVault.remove(account: "pending"); pending = nil
-            message = "已连接。旧身份的待发送内容继续保留并冻结。"
+            message = "已连接资料库。"
+            syncRequested = true
         case "expired", "denied", "cancelled", "revoked":
             try DeviceVault.remove(account: "pending"); pending = nil
             message = "本次配对已失效，可重新申请；原连接和待发送内容仍保留。"
@@ -169,21 +178,27 @@ final class WatchModel: ObservableObject {
 
     /// Foreground/manual only. Each item is attempted once per invocation; no background promise.
     func sync() async {
-        guard foreground, !busy, !deletingLocalContent, let active, let outbox else { return }
+        guard foreground, !deletingLocalContent, let active, let outbox else { return }
+        if busy { syncRequested = true; return }
+        syncRequested = false
         let generation = contentGeneration
-        busy = true; defer { busy = false }
+        busy = true; defer { endOperation() }
         do {
             let configuredOrigin = try BackendIdentity.normalizedOrigin(origin)
             guard configuredOrigin == active.identity.backendOrigin else { throw WatchCoreError.identityChanged }
             let client = try trackedClient(origin: active.identity.backendOrigin); defer { untrack(client) }
             let me = try await client.me(secret: active.secret)
             guard isCurrent(active, generation: generation) else { return }
-            guard try me.identity(origin: client.origin) == active.identity else { throw WatchCoreError.identityChanged }
+            guard try me.identity(origin: client.origin) == active.identity, me.deviceID == active.deviceID else { throw WatchCoreError.identityChanged }
             guard me.capabilities.capture else { throw APIError(code: "SCOPE_DENIED", status: 403) }
             var refreshed = active
             refreshed.defaultWorkspace = me.defaultWorkspace; refreshed.allowedWorkspaces = me.allowedWorkspaces
             refreshed.askAvailable = me.capabilities.ask
+            refreshed.evidenceAvailable = me.capabilities.evidence
             try DeviceVault.save(refreshed, account: "active"); self.active = refreshed
+            selectedWorkspaceID = workspace?.id ?? ""
+            if connectionIssue != nil { message = "已恢复连接。" }
+            connectionIssue = nil; lastContact = Date()
             for item in await outbox.allItems() where item.state != .acknowledged && item.identity == active.identity {
                 guard foreground, isCurrent(active, generation: generation) else { break }
                 if item.operation == "ask" && !me.capabilities.ask { continue }
@@ -229,9 +244,17 @@ final class WatchModel: ObservableObject {
             feed = result.items; nextFeedCursor = result.nextCursor; feedDate = Date(); try saveFeed(identity: active.identity)
         } catch {
             guard isCurrent(active, generation: generation) else { return }
-            message = "尚未同步：\(code(error))。未确认内容继续保留。"
+            connectionIssue = problem(error)
+            message = "尚未同步：\(problem(error))。未确认内容继续保留。"
         }
         await refreshItems()
+    }
+
+    private func endOperation() {
+        busy = false
+        guard syncRequested else { return }
+        syncRequested = false
+        Task { await sync() }
     }
 
     /// A results-list refresh never flushes the outbox or starts generation.
@@ -245,7 +268,7 @@ final class WatchModel: ObservableObject {
     private func readFeed(cursor: String?) async {
         guard foreground, !busy, !deletingLocalContent, let active else { return }
         let generation = contentGeneration
-        busy = true; defer { busy = false }
+        busy = true; defer { endOperation() }
         do {
             let client = try trackedClient(origin: active.identity.backendOrigin); defer { untrack(client) }
             let page = try await ReadOnlyWatchReader.feed(client: client, identity: active.identity, secret: active.secret, cursor: cursor) {
@@ -289,7 +312,7 @@ final class WatchModel: ObservableObject {
             if status.briefReady, case .ready(let value) = try await client.jobBrief(id: jobID, secret: active.secret) { brief = value }
             guard foreground, isCurrent(active, generation: generation) else { return }
             jobStatuses[jobID] = status
-            if let brief { briefs[jobID] = brief }
+            briefs[jobID] = brief
             jobReadDates[jobID] = Date(); try saveJobs(identity: active.identity)
         } catch {
             guard isCurrent(active, generation: generation) else { return }
@@ -314,11 +337,58 @@ final class WatchModel: ObservableObject {
         do { try await outbox?.cancelNeverAttempted(id: item.id); await refreshItems() }
         catch { message = "该项目已经尝试提交，请同步核对。" }
     }
+    #if os(iOS)
+    var records: [PhoneRecord] {
+        PhoneRecord.records(local: localNotes, submissions: items, feed: feed,
+                            identity: active?.identity, workspaceID: workspace?.id)
+    }
+
+    func saveLocal(_ text: String, replacing original: LocalNote? = nil) async -> Bool {
+        await changeNotes("已保存在这台 iPhone。") { box in
+            try await box.saveLocal(text: text, replacing: original)
+        }
+    }
+
+    func removeLocal(_ note: LocalNote) async -> Bool {
+        await changeNotes("已删除这条本机随记。") { box in try await box.removeLocal(note) }
+    }
+
+    func keepOnDevice(_ item: OutboxItem) async -> Bool {
+        await changeNotes("已改为仅保留在本机。") { box in try await box.keepOnDevice(id: item.id) }
+    }
+
+    func queueReviewedNote(_ note: LocalNote, workspace: Workspace, identity: BackendIdentity) async -> Bool {
+        guard active?.identity == identity, active?.allowedWorkspaces.contains(workspace) == true else {
+            message = "连接或空间有变化，请重新核对。原文仍在本机。"
+            return false
+        }
+        return await changeNotes("随记已加入待发送。") { box in
+            try await box.queueReviewedNote(note, workspace: workspace, identity: identity)
+        }
+    }
+
+    private func changeNotes(_ success: String, perform: (Outbox) async throws -> Void) async -> Bool {
+        guard let outbox, !deletingLocalContent else { message = "暂时无法写入，请保留原文后重试。"; return false }
+        let generation = contentGeneration
+        do {
+            try await perform(outbox)
+            await refreshItems()
+            guard generation == contentGeneration else { return false }
+            message = success
+            return true
+        } catch {
+            message = "未能保存更改：\(problem(error))"
+            return false
+        }
+    }
+    #endif
+
     func disconnect() {
         do {
             stopContentRequests()
             try DeviceVault.remove(account: "pending"); pending = nil
             try DeviceVault.remove(account: "active"); active = nil; feed = []; feedDate = nil
+            lastContact = nil; connectionIssue = nil; selectedWorkspaceID = ""
             nextFeedCursor = nil; jobStatuses = [:]; briefs = [:]; jobReadDates = [:]
             message = "已解除本机连接，待发送原文仍保留。服务端撤销请在网页操作。"
         } catch { message = "无法更改连接，请稍后重试。" }
@@ -398,6 +468,7 @@ final class WatchModel: ObservableObject {
         client.cancelRequests()
     }
     private func stopContentRequests() {
+        syncRequested = false
         contentGeneration = UUID()
         for client in requests.values { client.cancelRequests() }
         requests.removeAll()
@@ -415,6 +486,18 @@ final class WatchModel: ObservableObject {
     private func saveFeed(identity: BackendIdentity) throws {
         let cache = FeedCache(identity: identity, date: feedDate ?? Date(), items: feed, nextCursor: nextFeedCursor)
         try JSONEncoder().encode(cache).write(to: cacheURL(identity: identity), options: [.atomic, .completeFileProtection])
+    }
+    private func problem(_ error: Error) -> String {
+        switch code(error) {
+        case "HOST_NOT_FOUND": return "找不到 Mac，请核对 Wi-Fi 和电脑名称"
+        case "NETWORK_UNAVAILABLE": return "请检查网络和「设置 → 隐私与安全性 → 本地网络」权限"
+        case "HOST_UNREACHABLE", "CONNECTION_TIMEOUT": return "无法连接，请确认 Mac 已唤醒、服务已启动且连接同一局域网"
+        case "TLS_CHECK_FAILED", "INVALID_LAN_CONFIGURATION": return "无法验证服务证书，请在 Mac 核对证书和开发包"
+        case "DEVICE_AUTH_REQUIRED": return "设备授权失效，请重新配对"
+        case "LOCAL_STATE_UNAVAILABLE": return "记录状态已变化，请重新打开核对"
+        case "LOCAL_STORAGE_UNAVAILABLE": return "本机存储不可用，请检查剩余空间"
+        default: return code(error)
+        }
     }
     private func code(_ error: Error) -> String {
         if let api = error as? APIError { return api.code }

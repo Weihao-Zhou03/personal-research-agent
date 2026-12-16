@@ -1,5 +1,13 @@
 import Foundation
 
+/// Personal notes have no server identity and no transmission payload. Only
+/// an explicit move after reviewing the note and destination creates a POST.
+public struct LocalNote: Codable, Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let text: String
+    public let createdAt: Date
+}
+
 /// Persistent state machine. A failed disk write never becomes an in-memory success.
 public actor Outbox {
     private struct Pause: Codable { let identity: BackendIdentity; let operation: String; var until: Date }
@@ -7,7 +15,8 @@ public actor Outbox {
         let schemaVersion: Int
         var items: [OutboxItem]
         var pauses: [Pause]
-        enum CodingKeys: String, CodingKey { case schemaVersion, items, pauses }
+        var localNotes: [LocalNote] = []
+        enum CodingKeys: String, CodingKey { case schemaVersion, items, pauses, localNotes }
         init(schemaVersion: Int, items: [OutboxItem], pauses: [Pause] = []) {
             self.schemaVersion = schemaVersion; self.items = items; self.pauses = pauses
         }
@@ -16,6 +25,7 @@ public actor Outbox {
             schemaVersion = try values.decode(Int.self, forKey: .schemaVersion)
             items = try values.decode([OutboxItem].self, forKey: .items)
             pauses = try values.decodeIfPresent([Pause].self, forKey: .pauses) ?? []
+            localNotes = try values.decodeIfPresent([LocalNote].self, forKey: .localNotes) ?? []
         }
     }
     private var journal: Journal
@@ -29,7 +39,8 @@ public actor Outbox {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             journal = try JSONDecoder().decode(Journal.self, from: Data(contentsOf: fileURL))
             guard journal.schemaVersion == 1 else { throw WatchCoreError.unsupportedSchema }
-            guard Set(journal.items.map(\.id)).count == journal.items.count else { throw WatchCoreError.invalidState }
+            let ids = journal.items.map(\.id) + journal.localNotes.map(\.id)
+            guard Set(ids).count == ids.count else { throw WatchCoreError.invalidState }
             for item in journal.items {
                 let validatedIdentity = try BackendIdentity(backendOrigin: item.identity.backendOrigin,
                     deploymentID: item.identity.deploymentID, ownerID: item.identity.ownerID)
@@ -49,11 +60,76 @@ public actor Outbox {
     }
 
     public func allItems() -> [OutboxItem] { journal.items }
+    public func snapshot() -> (items: [OutboxItem], localNotes: [LocalNote]) {
+        (journal.items, journal.localNotes)
+    }
     public func pendingCount() -> Int { journal.items.filter { $0.state != .acknowledged }.count }
+
+    @discardableResult
+    public func saveLocal(text: String, replacing original: LocalNote? = nil, createdAt: Date = Date()) throws -> LocalNote {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WatchCoreError.invalidText }
+        guard text.unicodeScalars.count <= 4000 else { throw WatchCoreError.textTooLong }
+        var next = journal
+        let note = LocalNote(id: original?.id ?? UUID(), text: text, createdAt: original?.createdAt ?? createdAt)
+        if let original {
+            next.localNotes[try index(of: original)] = note
+        } else {
+            next.localNotes.append(note)
+        }
+        try commit(next)
+        return note
+    }
+
+    private func index(of original: LocalNote) throws -> Int {
+        guard let index = journal.localNotes.firstIndex(where: { $0.id == original.id }),
+              journal.localNotes[index].text.utf8.elementsEqual(original.text.utf8),
+              journal.localNotes[index].createdAt == original.createdAt else { throw WatchCoreError.invalidState }
+        return index
+    }
+
+    public func removeLocal(_ note: LocalNote) throws {
+        var next = journal
+        next.localNotes.remove(at: try index(of: note))
+        try commit(next)
+    }
+
+    @discardableResult
+    public func queueReviewedNote(_ note: LocalNote, workspace: Workspace, identity: BackendIdentity) throws -> OutboxItem {
+        var next = journal
+        next.localNotes.remove(at: try index(of: note))
+        let item = try makeItem(text: note.text, workspace: workspace, identity: identity,
+                                requestID: note.id, createdAt: note.createdAt, operation: "capture")
+        next.items.append(item)
+        try commit(next)
+        return item
+    }
+
+    /// A queued capture can move back only while the server cannot possibly have received it.
+    public func keepOnDevice(id: UUID) throws {
+        guard let index = journal.items.firstIndex(where: { $0.id == id }) else { throw WatchCoreError.missingItem }
+        let item = journal.items[index]
+        guard item.operation == "capture", item.state != .acknowledged, item.attemptCount == 0,
+              let createdAt = ISO8601DateFormatter().date(from: item.payload.createdAtClient) else {
+            throw WatchCoreError.invalidState
+        }
+        var next = journal
+        next.items.remove(at: index)
+        next.localNotes.append(LocalNote(id: id, text: item.payload.text, createdAt: createdAt))
+        try commit(next)
+    }
 
     @discardableResult
     public func enqueue(text: String, workspace: Workspace, identity: BackendIdentity,
                         requestID: UUID = UUID(), createdAt: Date = Date(), operation: String = "capture") throws -> OutboxItem {
+        guard !journal.localNotes.contains(where: { $0.id == requestID }) else { throw WatchCoreError.duplicateRequest }
+        let item = try makeItem(text: text, workspace: workspace, identity: identity,
+                                requestID: requestID, createdAt: createdAt, operation: operation)
+        var next = journal; next.items.append(item); try commit(next)
+        return item
+    }
+
+    private func makeItem(text: String, workspace: Workspace, identity: BackendIdentity,
+                          requestID: UUID, createdAt: Date, operation: String) throws -> OutboxItem {
         guard ["capture", "ask"].contains(operation) else { throw WatchCoreError.invalidState }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !workspace.id.isEmpty else { throw WatchCoreError.invalidText }
@@ -70,11 +146,9 @@ public actor Outbox {
         if operation == "ask" {
             body = try encoder.encode(AskPayload(workspaceID: payload.workspaceID, question: text, createdAtClient: payload.createdAtClient))
         } else { body = try encoder.encode(payload) }
-        let item = OutboxItem(clientRequestID: requestID, operation: operation, identity: identity,
+        return OutboxItem(clientRequestID: requestID, operation: operation, identity: identity,
             workspaceNameAtCreation: workspace.name, payload: payload, requestBody: body,
             state: .pending, attemptCount: 0, serverResourceID: nil, lastErrorCode: nil)
-        var next = journal; next.items.append(item); try commit(next)
-        return item
     }
 
     /// Call and persist BEFORE beginning POST. Termination at any later point is uncertain delivery.

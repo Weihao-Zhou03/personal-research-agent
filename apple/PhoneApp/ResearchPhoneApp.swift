@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchCore
 
 @main
 @MainActor
@@ -10,67 +11,112 @@ struct ResearchPhoneApp: App {
         WindowGroup {
             PhoneHomeView()
                 .environmentObject(model)
-                .task { await model.setForeground(phase == .active) }
-                .onChange(of: phase) { _, value in
+                .privacySensitive()
+                .overlay {
+                    if phase == .background {
+                        Color(uiColor: .systemBackground).ignoresSafeArea()
+                            .overlay { Label("研究随记", systemImage: "book.closed").font(.title2.bold()) }
+                    }
+                }
+                .onChange(of: phase, initial: true) { _, value in
                     Task { await model.setForeground(value == .active) }
                 }
         }
     }
 }
 
+private enum PhoneTab { case capture, research, library }
+
 private struct PhoneHomeView: View {
+    @State private var tab = PhoneTab.capture
+
+    var body: some View {
+        TabView(selection: $tab) {
+            NavigationStack {
+                PhoneCaptureView { tab = .library }
+                    .phoneToolbar()
+            }.tabItem { Label("随记", systemImage: "square.and.pencil") }.tag(PhoneTab.capture)
+            NavigationStack {
+                PhoneResearchView { tab = .library }
+                    .phoneToolbar()
+            }.tabItem { Label("查资料", systemImage: "text.magnifyingglass") }.tag(PhoneTab.research)
+            NavigationStack {
+                PhoneHistoryView().phoneToolbar()
+            }.tabItem { Label("记录", systemImage: "books.vertical") }.tag(PhoneTab.library)
+        }.tint(Color.agentTeal)
+    }
+}
+
+extension Color {
+    static let agentTeal = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.40, green: 0.87, blue: 0.78, alpha: 1)
+            : UIColor(red: 0.00, green: 0.40, blue: 0.36, alpha: 1)
+    })
+}
+
+private struct PhoneToolbar: ViewModifier {
+    @EnvironmentObject private var model: WatchModel
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if model.pendingCount > 0 {
+                    NavigationLink(destination: OutboxView()) {
+                        Label("待发送 \(model.pendingCount)", systemImage: "tray.and.arrow.up").labelStyle(.titleAndIcon)
+                    }
+                }
+                NavigationLink(destination: SettingsView()) {
+                    Image(systemName: "gearshape").accessibilityLabel("设置与连接")
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    fileprivate func phoneToolbar() -> some View { modifier(PhoneToolbar()) }
+    func phoneSurface() -> some View {
+        padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+struct PhoneConnectionRow: View {
     @EnvironmentObject private var model: WatchModel
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let active = model.active {
-                    Section {
-                        Picker("当前空间", selection: $model.selectedWorkspaceID) {
-                            ForEach(active.allowedWorkspaces) { Text($0.name).tag($0.id) }
-                        }
-                        NavigationLink(destination: CaptureView()) {
-                            Label("记灵感", systemImage: "square.and.pencil")
-                        }.disabled(model.workspace == nil)
-                        NavigationLink(destination: CaptureView(operation: "ask")) {
-                            Label("问资料", systemImage: "text.bubble")
-                        }.disabled(model.workspace == nil || !model.askAvailable)
-                    } footer: {
-                        if !model.askAvailable { Text("资料问答暂未就绪。灵感仍可保存。") }
+        if model.active == nil {
+            NavigationLink(destination: ConnectionView()) {
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("连接 Mac 资料库").font(.headline)
+                        Text("配对后可以同步随记、检索资料和提问。")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-
-                    Section {
-                        NavigationLink(destination: FeedView()) {
-                            Label("研究记录", systemImage: "list.bullet.rectangle")
-                        }
-                    }
-                } else {
-                    Section {
-                        NavigationLink(destination: ConnectionView()) {
-                            Label("连接研究资料库", systemImage: "link")
-                        }
-                    }
+                } icon: {
+                    Image(systemName: "laptopcomputer").foregroundStyle(Color.agentTeal)
                 }
-
-                if model.pendingCount > 0 {
-                    Section {
-                        NavigationLink(destination: OutboxView()) {
-                            Label("待发送 · \(model.pendingCount)", systemImage: "tray.and.arrow.up")
-                        }
-                    }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.buttonStyle(.plain).phoneSurface()
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label(model.workspace?.name ?? "未选择空间", systemImage: "books.vertical")
+                        .font(.subheadline.bold())
+                    Spacer()
+                    if model.busy { ProgressView() }
+                    else { Button("同步") { Task { await model.sync() } } }
                 }
-                if !model.message.isEmpty {
-                    Text(model.message).font(.footnote).foregroundStyle(.secondary)
+                if let reason = model.connectionIssue {
+                    Text(reason).font(.footnote).foregroundStyle(.secondary)
+                } else if let date = model.lastContact {
+                    Text("上次连接 \(date.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-            }
-            .navigationTitle("研究随记")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(destination: SettingsView()) {
-                        Image(systemName: "gearshape").accessibilityLabel("设置与连接")
-                    }
-                }
-            }
-        }.tint(.teal)
+            }.phoneSurface()
+        }
     }
 }

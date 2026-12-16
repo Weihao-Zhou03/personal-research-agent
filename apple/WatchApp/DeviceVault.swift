@@ -17,6 +17,7 @@ struct ActiveConnection: Codable {
     var defaultWorkspace: Workspace?
     var allowedWorkspaces: [Workspace]
     var askAvailable: Bool?
+    var evidenceAvailable: Bool?
     let expiresAt: String
 }
 

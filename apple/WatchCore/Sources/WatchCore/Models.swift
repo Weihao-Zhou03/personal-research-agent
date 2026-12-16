@@ -167,7 +167,12 @@ public struct DeviceIdentityResponse: Codable, Sendable {
     public let allowedWorkspaces: [Workspace]
     public let deviceExpiresAt: String
     public let capabilities: Capabilities
-    public struct Capabilities: Codable, Sendable { public let capture: Bool; public let ask: Bool; public let feed: Bool }
+    public struct Capabilities: Codable, Sendable {
+        public let capture: Bool
+        public let ask: Bool
+        public let feed: Bool
+        public let evidence: Bool?
+    }
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version", ownerID = "owner_id", deploymentID = "deployment_id"
         case deviceID = "device_id", defaultWorkspace = "default_workspace", allowedWorkspaces = "allowed_workspaces"
@@ -192,11 +197,12 @@ public struct PairingResponse: Codable, Sendable {
     public let defaultWorkspace: Workspace?
     public let allowedWorkspaces: [Workspace]?
     public let deviceExpiresAt: String?
+    public let capabilities: DeviceIdentityResponse.Capabilities?
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version", pairingID = "pairing_id", userCode = "user_code"
         case expiresAt = "expires_at", approvalURL = "approval_url", status
         case ownerID = "owner_id", deploymentID = "deployment_id", deviceID = "device_id"
-        case defaultWorkspace = "default_workspace", allowedWorkspaces = "allowed_workspaces", deviceExpiresAt = "device_expires_at"
+        case defaultWorkspace = "default_workspace", allowedWorkspaces = "allowed_workspaces", deviceExpiresAt = "device_expires_at", capabilities
     }
 }
 

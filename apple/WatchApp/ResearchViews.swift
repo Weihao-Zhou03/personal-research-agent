@@ -102,7 +102,7 @@ struct FeedView: View {
     }
 }
 
-private func jobStateText(_ status: String) -> String {
+func jobStateText(_ status: String) -> String {
     switch status {
     case "queued": return "已接收，等待处理"
     case "running": return "正在处理"
@@ -165,7 +165,7 @@ struct ConnectionView: View {
                     Text(url).font(.footnote)
 #endif
                 }
-                Text("在另一块屏幕打开已登录的网页，核对设备名和时间后批准。")
+                Text("在 Mac 打开资料库管理页，输入上面的配对码，核对设备名、时间和空间后批准。")
                 Button("核对批准状态") { Task { await model.checkPairing() } }.disabled(model.busy)
                 Button("重试原请求") { Task { await model.startPairing() } }.disabled(model.busy)
                 Button("放弃本次配对", role: .destructive) { model.cancelPendingPairing() }.disabled(model.busy)
@@ -203,17 +203,21 @@ struct SettingsView: View {
             Section("服务检查") {
                 Text("版本 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")")
                 Text(model.diagnostic).font(.footnote)
-                Button("读取真实服务响应") { Task { await model.diagnose() } }
+                Button(model.diagnosing ? "正在检查…" : "读取真实服务响应") { Task { await model.diagnose() } }
+                    .disabled(model.diagnosing)
+#if os(iOS)
+                Text(model.origin).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+#endif
             }
             Button("清理已同步缓存") { Task { await model.clearCache() } }.disabled(model.deletingLocalContent)
             Button("解除本机连接", role: .destructive) { disconnecting = true }.disabled(model.active == nil)
-            Text("未确认原文不会被清缓存或重新配对删除。打开应用或点同步时尝试上传。").font(.footnote)
+            Text("清缓存会移除已同步原文和简报。本机未同步的随记与待发送原文都会保留。").font(.footnote)
             Button("删除全部本机内容…", role: .destructive) { deletingContent = true }.disabled(model.deletingLocalContent)
         }.navigationTitle("设置")
         .confirmationDialog("解除连接后，待发送原文仍保留。", isPresented: $disconnecting) {
             Button("解除本机连接", role: .destructive) { model.disconnect() }
         }
-        .confirmationDialog("永久删除所有连接身份的本机原文与缓存，包括提交结果待确认的内容？已发送内容可能已被服务器接收；此操作不删除或取消服务器任务，连接凭据仍保留。", isPresented: $deletingContent, titleVisibility: .visible) {
+        .confirmationDialog("永久删除所有本机随记、待发送原文与缓存，包括提交结果待确认的内容？已发送内容可能已被服务器接收；此操作不删除或取消服务器任务，连接凭据仍保留。", isPresented: $deletingContent, titleVisibility: .visible) {
             Button("确认删除全部本机内容", role: .destructive) { Task { await model.deleteLocalContentAfterConfirmation() } }
             Button("保留内容", role: .cancel) {}
         }
