@@ -78,7 +78,7 @@ Watch 使用可达且受设备信任的 HTTPS origin。Mac 本机网页的 loopb
 ### iPhone 本地试装
 
 1. 在 **Xcode → Settings → Apple Accounts** 登录 Apple Account。打开生成的 `apple/PersonalResearch.xcodeproj`，选择 `ResearchPhone`，用之前的 Personal Team 为有开发者模式的 iPhone 签名。设置独立的 `PHONE_BUNDLE_ID` 和 iPhone 可达的受信任 HTTPS `API_BASE_URL`。
-2. 在 iPhone 打开 **研究随记 → 设置与连接 → 读取真实服务响应**。Mac 服务在同一局域网时，按系统提示允许 App 访问局域网。核对版本与请求 ID，再用 **连接研究资料库 → 申请连接** 获取短码，在 Mac 的资料库管理页批准这个 iPhone 及其测试空间。
+2. 在 iPhone 打开 **智能助手 → 设置与连接 → 读取真实服务响应**。Mac 服务在同一局域网时，按系统提示允许 App 访问局域网。核对版本与请求 ID，再用 **连接 Mac 资料库 → 申请连接** 获取短码，在 Mac 的资料库管理页批准这个 iPhone 及其测试空间。
 3. 在隔离空间验证中文原文、断网保存及恢复同步。配置可用模型后继续验证 **问资料 → 研究记录**。导入、完整原文核对和人工确认写回在已登录的资料库网页完成。 [当前 iPhone 验证记录](VERIFICATION.md#2026-12-11-iphone-优先试装)
 
 ## M0A 已实现与真实构建证据

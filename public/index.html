@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#173e36">
-  <title>Personal Agent · 研究工作台</title>
+  <title>智能助手 · 研究工作台</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
@@ -12,7 +12,7 @@
   <a class="skip-link" href="#main">跳到主要内容</a>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#workspace" aria-label="Personal Agent 工作台"><span class="brand-mark">pa<span>·</span></span><span>Personal Agent<small>LOCAL WORKSPACE</small></span></a>
+      <a class="brand" href="#workspace" aria-label="智能助手 工作台"><span class="brand-mark">pa<span>·</span></span><span>智能助手<small>LOCAL WORKSPACE</small></span></a>
       <div class="nav-label">个人空间</div>
       <nav aria-label="主要导航">
         <button class="nav-item active" data-view="workspace"><span aria-hidden="true">01</span>工作台</button>
@@ -51,7 +51,7 @@
         <section class="view" id="view-knowledge" hidden><div class="page-heading compact"><div><div class="eyebrow">archives / 03</div><h1>知识库<span class="heading-dot">.</span></h1><p>已审阅并确认入库的研究成果。</p></div><a href="/api/export" class="button secondary" download>↓ 导出全部数据</a></div><div class="knowledge-toolbar"><div class="search-box"><span aria-hidden="true">⌕</span><label class="sr-only" for="knowledge-search">搜索知识库</label><input id="knowledge-search" placeholder="搜索标题或正文…" type="search"></div><span id="knowledge-total"></span></div><div class="knowledge-layout"><div id="knowledge-list" class="knowledge-list"></div><article id="knowledge-detail" class="card knowledge-detail" hidden></article></div></section>
         <section class="view" id="view-settings" hidden><div class="page-heading compact"><div><div class="eyebrow">preferences / 04</div><h1>设置<span class="heading-dot">.</span></h1><p>模型连接与本地处理配置。</p></div></div><section class="card settings-card"><h2>内容处理方式</h2><p class="settings-intro">在本机处理材料，或连接模型生成总结、建议和问答。</p><div class="preset-actions"><button type="button" class="button secondary" data-preset="local">填入本地小模型</button><button type="button" class="button secondary" data-preset="proxy">填入本机 Codex 代理</button></div><p class="field-help">预设仅填写配置，点击保存后启用；模型是否可用请通过连接测试确认。</p><form id="settings-form"><label for="provider">处理方式</label><select id="provider" name="provider"><option value="extractive">本地提取 · 无需模型和密钥</option><option value="ollama">本地模型 · 辅助选句</option><option value="openai">OpenAI 兼容 API · 云端模型</option></select><div class="provider-description" id="provider-description"></div><div id="model-settings" hidden><label for="base-url">服务地址</label><input id="base-url" name="baseUrl" type="url" placeholder="http://127.0.0.1:11434"><label for="model-name">模型名称</label><input id="model-name" name="model" placeholder="填写已安装或可用的模型名称"><div id="api-key-field" hidden><label for="api-key">API Key <span id="key-status"></span></label><input id="api-key" name="apiKey" type="password" autocomplete="new-password" placeholder="填写密钥；留空保留当前会话中的密钥"><p class="field-help">密钥仅在服务内存中使用，不会回显。检测到的本机代理凭证可自动加载。</p></div></div><div class="settings-actions"><button type="submit" class="button primary" id="save-settings">保存设置</button><button type="button" class="button secondary" id="test-connection">测试已保存的配置</button></div><p id="connection-result" role="status" class="field-help"></p></form></section><section class="card privacy-card"><h2>关于数据和语音</h2><p>任务和知识库保存在运行这个服务的电脑上。云端模型会收到你提交的任务和材料，请自行判断适合提交的内容。</p><p>当前默认使用模拟语音，无需麦克风；输入文字会逐步显示为模拟字幕。真实语音识别需要浏览器支持，且可能通过在线服务处理音频。</p><p>手工登记的普通链接只保留出处；ThinkFlow 资料会通过接口读取正文。结果写回与知识入库都需要你确认。</p></section></section>
       </main>
-      <footer class="app-footer"><span>Personal Agent / local research workspace</span><span>由你确认的知识，才会入库。</span></footer>
+      <footer class="app-footer"><span>智能助手 / local research workspace</span><span>由你确认的知识，才会入库。</span></footer>
     </div>
   </div>
   <dialog id="confirm-dialog"><div class="dialog-header"><span class="eyebrow">准备就绪</span><button type="button" class="icon-button" id="close-confirm" aria-label="关闭预览">×</button></div><h2>确认这次任务</h2><div id="confirm-content"></div><p class="dialog-note" id="confirm-mode-note"></p><div class="dialog-actions"><button class="button secondary" id="keep-draft">保留草稿</button><button class="button primary" id="run-confirmed">开始处理 ↗</button></div></dialog>

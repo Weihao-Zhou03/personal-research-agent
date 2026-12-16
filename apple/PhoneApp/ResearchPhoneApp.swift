@@ -15,7 +15,7 @@ struct ResearchPhoneApp: App {
                 .overlay {
                     if phase == .background {
                         Color(uiColor: .systemBackground).ignoresSafeArea()
-                            .overlay { Label("研究随记", systemImage: "book.closed").font(.title2.bold()) }
+                            .overlay { Label("智能助手", systemImage: "book.closed").font(.title2.bold()) }
                     }
                 }
                 .onChange(of: phase, initial: true) { _, value in

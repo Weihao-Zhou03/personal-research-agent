@@ -165,7 +165,7 @@ struct PhoneCaptureView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("研究随记")
+        .navigationTitle("智能助手")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()

@@ -99,7 +99,7 @@ targets:
     info:
       path: Generated/Phone-Info.plist
       properties:
-        CFBundleDisplayName: 研究随记
+        CFBundleDisplayName: 智能助手
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

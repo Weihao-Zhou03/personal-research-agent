@@ -147,13 +147,13 @@
     $('pair-status').className = `tag${isPending ? '' : ' disabled'}`;
     $('approval-form').hidden = !isPending;
     $('pair-result').hidden = isPending;
-    $('pair-result').textContent = '此配对已经处理。若需更改访问权限，请在手表上重新发起配对。';
+    $('pair-result').textContent = '此配对已经处理。若需更改访问权限，请在设备上重新发起配对。';
     if (isPending) renderScopeOptions();
   }
   function renderCaptures(captures) {
     const list = $('capture-list');
     $('capture-total').textContent = String(captures.length);
-    if (!captures.length) return empty(list, '第一条记录，等你送达。', '在手表上完成配对并发送 Capture 后，保存成功的原文会出现在这里。页面上的刷新不会调用生成模型。');
+    if (!captures.length) return empty(list, '第一条记录，等你送达。', '在设备上完成配对并发送 Capture 后，保存成功的原文会出现在这里。页面上的刷新不会调用生成模型。');
     list.replaceChildren(...captures.map(capture => {
       const article = element('article', 'capture-card');
       const meta = element('div', 'capture-meta');
@@ -267,7 +267,7 @@
   $('lookup-form').addEventListener('submit', event => {
     event.preventDefault();
     const code = $('pair-code').value.toUpperCase().replace(/\s/g, '');
-    if (!/^[A-Z2-9]{8}$/.test(code)) return notice('请输入手表上显示的 8 位配对码。', true);
+    if (!/^[A-Z2-9]{8}$/.test(code)) return notice('请输入设备上显示的 8 位配对码。', true);
     action('lookup', [$('lookup-submit'), $('pair-code')], async () => {
       pairing = null; $('pair-details').hidden = true;
       $('scope-options').replaceChildren();
@@ -285,7 +285,7 @@
     action('pair-decision', [$('approve'), $('deny'), $('lookup-submit')], async () => {
       const result = await api(`/pairings/${encodeURIComponent(pairing.pairing_id)}/approve`, {method:'POST', body:{allowed_workspace_ids:allowed, default_workspace_id:defaultId}});
       pairing = {...pairing, status:result.status}; renderPairing();
-      await loadDashboard(); notice('设备已批准。手表联网后会取得授权与默认研究空间。');
+      await loadDashboard(); notice('设备已批准。设备联网后会取得授权与默认研究空间。');
     });
   });
   $('deny').addEventListener('click', () => {
