@@ -4,6 +4,11 @@ import WatchCore
 @main
 @MainActor
 struct ResearchPhoneApp: App {
+#if DEBUG && PHONE_DEVICE_CHECKS
+    var body: some Scene {
+        WindowGroup { PhoneDeviceChecks() }
+    }
+#else
     @StateObject private var model = WatchModel()
     @Environment(\.scenePhase) private var phase
 
@@ -23,6 +28,7 @@ struct ResearchPhoneApp: App {
                 }
         }
     }
+#endif
 }
 
 private enum PhoneTab { case capture, research, library }
