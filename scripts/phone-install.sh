@@ -35,7 +35,7 @@ if len(apps)>1 or any(not a.get('builtByDeveloper') for a in apps):
 print(1+int(apps[0]['bundleVersion']) if apps else 1)
 PY
 )"
-echo "正在构建智能助手 $revision。若弹出钥匙串提示，请在 Mac 本机核对 codesign 请求。"
+echo "正在构建智能助手 ${revision}。若弹出钥匙串提示，请在 Mac 本机核对 codesign 请求。"
 xcodebuild -project "$root/apple/PersonalResearch.xcodeproj" -scheme ResearchPhone \
   -destination "platform=iOS,id=$phone" -configuration Debug -derivedDataPath "$private/DerivedData" \
   -allowProvisioningUpdates -xcconfig "$tls/Phone.xcconfig" "DEVELOPMENT_TEAM=$team" \
@@ -78,7 +78,7 @@ apps=json.load(open(sys.argv[1]))['result']['apps']
 if not any(a['bundleIdentifier']==sys.argv[2] and a['name']=='智能助手' and a['bundleVersion']==sys.argv[3] for a in apps):
     sys.exit('未在设备列表确认智能助手版本。')
 PY
-echo "已核对安装版本 $revision。"
+echo "已核对安装版本 ${revision}。"
 if xcrun devicectl device process launch --device "$phone" --timeout 25 --quiet \
     --json-output "$run/launch.json" "$bundle" > "$run/launch.log" 2>&1; then
   echo '智能助手已启动。'
