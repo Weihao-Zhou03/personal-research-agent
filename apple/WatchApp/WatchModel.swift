@@ -28,7 +28,7 @@ final class WatchModel: ObservableObject {
     let origin: String
     private var outbox: Outbox?
     private let support: URL
-    private var contentGeneration = UUID()
+    @Published private(set) var contentGeneration = UUID()
     private var requests: [ObjectIdentifier: APIClient] = [:]
 
     var workspace: Workspace? {
@@ -244,6 +244,10 @@ final class WatchModel: ObservableObject {
             feed = result.items; nextFeedCursor = result.nextCursor; feedDate = Date(); try saveFeed(identity: active.identity)
         } catch {
             guard isCurrent(active, generation: generation) else { return }
+            if (error as? APIError)?.status == 401 {
+                self.active?.evidenceAvailable = false
+                self.active?.askAvailable = false
+            }
             connectionIssue = problem(error)
             message = "尚未同步：\(problem(error))。未确认内容继续保留。"
         }
@@ -305,7 +309,7 @@ final class WatchModel: ObservableObject {
         do {
             let client = try trackedClient(origin: active.identity.backendOrigin); defer { untrack(client) }
             let me = try await client.me(secret: active.secret)
-            guard foreground, isCurrent(active, generation: generation), try me.identity(origin: client.origin) == active.identity else { throw WatchCoreError.identityChanged }
+            guard foreground, isCurrent(active, generation: generation), me.deviceID == active.deviceID, try me.identity(origin: client.origin) == active.identity else { throw WatchCoreError.identityChanged }
             let status = try await client.jobStatus(id: jobID, secret: active.secret)
             guard foreground, isCurrent(active, generation: generation) else { return }
             var brief: BriefResult?
@@ -316,6 +320,12 @@ final class WatchModel: ObservableObject {
             jobReadDates[jobID] = Date(); try saveJobs(identity: active.identity)
         } catch {
             guard isCurrent(active, generation: generation) else { return }
+            if let status = (error as? APIError)?.status, [401, 403, 404].contains(status) {
+                jobStatuses[jobID] = nil
+                briefs[jobID] = nil
+                jobReadDates[jobID] = nil
+                try? saveJobs(identity: active.identity)
+            }
             message = "任务状态未更新：\(code(error))，可稍后手动刷新。"
         }
     }
@@ -338,6 +348,49 @@ final class WatchModel: ObservableObject {
         catch { message = "该项目已经尝试提交，请同步核对。" }
     }
     #if os(iOS)
+    var evidenceAvailable: Bool { active?.evidenceAvailable == true && workspace != nil }
+
+    func searchEvidence(_ query: String, workspace: String) async throws -> EvidenceSearch {
+        try await readEvidence(workspace: workspace) { client, secret in
+            try await client.search(workspace: workspace, query: query, secret: secret)
+        }
+    }
+
+    func loadReport(_ brief: BriefResult, workspace: String) async throws -> EvidenceReport {
+        let report = try await readEvidence(workspace: workspace) { client, secret in
+            try await client.report(workspace: workspace, brief: brief, secret: secret)
+        }
+        guard briefs[brief.jobID]?.resultRevision == report.resultRevision else {
+            throw APIError(code: "REVISION_CONFLICT", status: 409)
+        }
+        return report
+    }
+
+    private func readEvidence<T: Sendable>(workspace id: String,
+        fetch: (APIClient, String) async throws -> T) async throws -> T {
+        guard let active, foreground, evidenceAvailable, !deletingLocalContent, workspace?.id == id else {
+            throw WatchCoreError.identityChanged
+        }
+        let generation = contentGeneration
+        let client = try trackedClient(origin: active.identity.backendOrigin)
+        defer { untrack(client) }
+        return try await PhoneEvidenceReader.read(client: client, identity: active.identity, deviceID: active.deviceID,
+            workspace: id, secret: active.secret, isCurrent: {
+                self.foreground && self.evidenceAvailable && self.workspace?.id == id && self.isCurrent(active, generation: generation)
+            }) { try await fetch(client, active.secret) }
+    }
+
+    func evidenceProblem(_ error: Error) -> String {
+        switch (error as? APIError)?.code {
+        case "SCOPE_DENIED", "WORKSPACE_FORBIDDEN": return "请在 Mac 的「设备记录」核对原文和问答权限，然后在手机同步。"
+        case "INVALID_RESULT", "INVALID_EVIDENCE", "INVALID_RESPONSE": return "原文或报告未通过校验。请在 Mac 查看原始资料。"
+        case "REVISION_CONFLICT": return "报告已更新，请先刷新简报，再核对引用。"
+        case "REPORT_NOT_READY": return "报告还没准备好，稍后再刷新。"
+        case "RATE_LIMITED": return "请求较多，请稍后再查。"
+        default: return problem(error)
+        }
+    }
+
     var records: [PhoneRecord] {
         PhoneRecord.records(local: localNotes, submissions: items, feed: feed,
                             identity: active?.identity, workspaceID: workspace?.id)

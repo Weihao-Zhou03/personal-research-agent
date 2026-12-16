@@ -188,3 +188,101 @@ final class AskTests: XCTestCase {
         }
     }
 }
+
+extension AskTests {
+    private func phoneFixture(_ key: String) throws -> [String: Any] {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let data = try Data(contentsOf: root.appending(path: "test/fixtures/phone-evidence-contract.json"))
+        return (try JSONSerialization.jsonObject(with: data) as! [String: Any])[key] as! [String: Any]
+    }
+
+    private func phoneBrief() throws -> BriefResult {
+        var value = try phoneFixture("report")
+        value["source_count"] = 1
+        value["updated_at"] = "2026-10-21T09:00:02Z"
+        return try JSONDecoder().decode(BriefResult.self, from: data(value))
+    }
+
+    func testPhoneSearchAndReportUseReadOnlyEndpointsWithExactUnicodeQuotes() async throws {
+        let api = try client(), brief = try phoneBrief()
+        var paths = [String]()
+        AskProtocol.handler = { request in
+            let path = request.url!.path
+            paths.append(path)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer local-test")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Idempotency-Key"))
+            XCTAssertNil(request.url?.query)
+            if path == "/api/v1/watch/search" {
+                XCTAssertEqual(request.httpMethod, "POST")
+                return (200, [:], try self.data(self.phoneFixture("search")))
+            }
+            XCTAssertEqual(request.httpMethod, "GET")
+            return (200, [:], try self.data(self.phoneFixture("report")))
+        }
+        let result = try await api.search(workspace: "ws_test", query: "中文模型", secret: "local-test")
+        let report = try await api.report(workspace: "ws_test", brief: brief, secret: "local-test")
+        XCTAssertEqual(paths, ["/api/v1/watch/search", "/api/v1/watch/jobs/\(jobID)/report"])
+        XCTAssertEqual(result.excerpts.first?.quote, "  中文模型研究资料：模型使用中文资料检索。🙂\n仅限单用户串行的合成测试。  ")
+        XCTAssertEqual(report.excerpts.first?.quote, result.excerpts.first?.quote)
+        XCTAssertEqual(report.sections.first?.statements.first?.kind, .fact)
+        XCTAssertEqual(report.sections.first?.statements.first?.citationIDs, ["E1"])
+    }
+
+    func testPhoneReportRejectsChangedRevisionMismatchedQuotesOrDanglingCitations() throws {
+        let brief = try phoneBrief()
+        func validate(_ object: [String: Any]) throws {
+            let value = try JSONDecoder().decode(EvidenceReport.self, from: data(object))
+            try value.validate(workspace: "ws_test", brief: brief)
+        }
+        let original = try phoneFixture("report")
+        try validate(original)
+        for (field, value) in ["workspace_id":"another", "result_revision":2, "job_id":"another", "excerpts":[]] as [String: Any] {
+            var object = original
+            object[field] = value
+            XCTAssertThrowsError(try validate(object))
+        }
+        for (field, value) in ["quote":"替换的正文", "chunk_sha256":String(repeating: "0", count: 64),
+                               "end":5, "start":Int.min, "id":"E7"] as [String: Any] {
+            var object = original, rows = object["excerpts"] as! [[String: Any]]
+            rows[0][field] = value
+            object["excerpts"] = rows
+            XCTAssertThrowsError(try validate(object))
+        }
+        var dangling = original
+        dangling["sections"] = [["heading":"结论","statements":[["kind":"fact","text":"测试","citation_ids":["E2"]]]]]
+        XCTAssertThrowsError(try validate(dangling))
+    }
+
+    @MainActor
+    func testPhoneEvidenceRechecksDeviceWorkspaceAndLateReplies() async throws {
+        let api = try client(), identity = try identity()
+        var canRead = false, current = true, reads = 0
+        AskProtocol.handler = { request in
+            XCTAssertEqual(request.url?.path, "/api/v1/watch/me")
+            var me = try JSONSerialization.jsonObject(with: self.meBody()) as! [String: Any]
+            me["allowed_workspaces"] = [["id":"ws_test","name":"测试"]]
+            me["capabilities"] = ["capture":true,"feed":true,"ask":false,"evidence":canRead]
+            return (200, [:], try self.data(me))
+        }
+        func read(_ device: String, _ space: String) async throws -> Bool {
+            try await PhoneEvidenceReader.read(client: api, identity: identity, deviceID: device,
+                workspace: space, secret: "local-test", isCurrent: { current }) {
+                reads += 1
+                current = false
+                return true
+            }
+        }
+        do { _ = try await read("device_1", "ws_test"); XCTFail() }
+        catch let error as APIError { XCTAssertEqual(error.status, 403) }
+        canRead = true
+        do { _ = try await read("device_1", "private"); XCTFail() }
+        catch let error as APIError { XCTAssertEqual(error.status, 403) }
+        do { _ = try await read("device_2", "ws_test"); XCTFail() }
+        catch let error as WatchCoreError { XCTAssertEqual(error, .identityChanged) }
+        XCTAssertEqual(reads, 0)
+        do { _ = try await read("device_1", "ws_test"); XCTFail() }
+        catch let error as WatchCoreError { XCTAssertEqual(error, .identityChanged) }
+        XCTAssertEqual(reads, 1)
+    }
+}

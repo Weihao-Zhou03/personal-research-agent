@@ -154,6 +154,22 @@ public final class APIClient: @unchecked Sendable {
         }
         return result
     }
+    public func search(workspace: String, query: String, secret: String) async throws -> EvidenceSearch {
+        guard !workspace.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              query.unicodeScalars.count <= 1000 else { throw WatchCoreError.invalidText }
+        let body = try JSONEncoder().encode(["workspace_id": workspace, "question": query])
+        let value: EvidenceSearch = try await request("/api/v1/watch/search", method: "POST", secret: secret, body: body)
+        try value.validate(workspace: workspace)
+        return value
+    }
+
+    public func report(workspace: String, brief: BriefResult, secret: String) async throws -> EvidenceReport {
+        try validateJobID(brief.jobID)
+        let value: EvidenceReport = try await request("/api/v1/watch/jobs/\(brief.jobID)/report", secret: secret)
+        try value.validate(workspace: workspace, brief: brief)
+        return value
+    }
+
     private func validateJobID(_ id: String) throws {
         guard id.utf8.count == 40, id.hasPrefix("job_"),
               UUID(uuidString: String(id.dropFirst(4)))?.uuidString.lowercased() == String(id.dropFirst(4)) else {

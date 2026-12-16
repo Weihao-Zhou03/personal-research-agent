@@ -86,8 +86,8 @@ public struct JobStatus: Codable, Sendable {
 }
 
 public struct BriefResult: Codable, Sendable {
-    public struct WatchBrief: Codable, Sendable {
-        public struct Bullet: Codable, Sendable {
+    public struct WatchBrief: Codable, Equatable, Sendable {
+        public struct Bullet: Codable, Equatable, Sendable {
             public let text: String
             public let citationIDs: [String]
             enum CodingKeys: String, CodingKey { case text, citationIDs = "citation_ids" }

@@ -112,7 +112,7 @@ struct PhoneRecordDetail: View {
         Group {
             if let record = model.records.first(where: { $0.id == id }) {
                 if let job = record.jobID {
-                    JobDetailView(jobID: job)
+                    PhoneJobView(jobID: job, record: record)
                 } else {
                     List {
                         Section {
