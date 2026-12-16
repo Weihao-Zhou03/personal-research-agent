@@ -11,18 +11,23 @@ public struct BackendIdentity: Codable, Equatable, Sendable {
     public let ownerID: String
 
     public init(backendOrigin: String, deploymentID: String, ownerID: String) throws {
+        guard !deploymentID.isEmpty, !ownerID.isEmpty else { throw WatchCoreError.invalidOrigin }
+        self.backendOrigin = try Self.normalizedOrigin(backendOrigin)
+        self.deploymentID = deploymentID
+        self.ownerID = ownerID
+    }
+
+    public static func normalizedOrigin(_ backendOrigin: String) throws -> String {
         guard let parts = URLComponents(string: backendOrigin), parts.scheme == "https",
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
               parts.query == nil, parts.fragment == nil, ["", "/"].contains(parts.path),
-              !deploymentID.isEmpty, !ownerID.isEmpty else { throw WatchCoreError.invalidOrigin }
+              (1...65535).contains(parts.port ?? 443) else { throw WatchCoreError.invalidOrigin }
         var origin = URLComponents()
         origin.scheme = "https"
         origin.host = host.lowercased()
         origin.port = parts.port == 443 ? nil : parts.port
         guard let value = origin.string else { throw WatchCoreError.invalidOrigin }
-        self.backendOrigin = value
-        self.deploymentID = deploymentID
-        self.ownerID = ownerID
+        return value
     }
 }
 

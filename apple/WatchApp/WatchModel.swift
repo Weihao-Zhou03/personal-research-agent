@@ -40,12 +40,14 @@ final class WatchModel: ObservableObject {
             outbox = try Outbox(directory: support)
             active = try DeviceVault.load(ActiveConnection.self, account: "active")
             pending = try DeviceVault.load(PendingPairing.self, account: "pending")
-            if let connection = active, connection.identity.backendOrigin != (try? APIClient(origin: origin).origin) {
+            let configuredOrigin = try? BackendIdentity.normalizedOrigin(origin)
+            if let connection = active, connection.identity.backendOrigin != configuredOrigin {
                 // Keep the old Keychain record, but do not activate it against a new configured backend.
                 active = nil
                 message = "服务地址改变，请重新连接。旧原文已冻结。"
             }
             selectedWorkspaceID = active?.defaultWorkspace?.id ?? ""
+            if pending?.origin != configuredOrigin { pending = nil }
             loadFeed(); loadJobs()
         } catch { message = "本地保存不可用。请保留应用数据，暂勿卸载。" }
     }
@@ -171,7 +173,7 @@ final class WatchModel: ObservableObject {
         let generation = contentGeneration
         busy = true; defer { busy = false }
         do {
-            let configuredOrigin = try APIClient(origin: origin).origin
+            let configuredOrigin = try BackendIdentity.normalizedOrigin(origin)
             guard configuredOrigin == active.identity.backendOrigin else { throw WatchCoreError.identityChanged }
             let client = try trackedClient(origin: active.identity.backendOrigin); defer { untrack(client) }
             let me = try await client.me(secret: active.secret)
@@ -391,7 +393,10 @@ final class WatchModel: ObservableObject {
         requests[ObjectIdentifier(client)] = client
         return client
     }
-    private func untrack(_ client: APIClient) { requests.removeValue(forKey: ObjectIdentifier(client)) }
+    private func untrack(_ client: APIClient) {
+        requests.removeValue(forKey: ObjectIdentifier(client))
+        client.cancelRequests()
+    }
     private func stopContentRequests() {
         contentGeneration = UUID()
         for client in requests.values { client.cancelRequests() }

@@ -14,6 +14,31 @@ public struct APIError: Error, Equatable, Sendable {
 }
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    #if DEBUG && (os(iOS) || os(macOS))
+    let lan: DevelopmentLANTrust?
+    init(origin: String) throws {
+        lan = try DevelopmentLANTrust.configured(origin: origin,
+            root: Bundle.main.object(forInfoDictionaryKey: "PhoneLANAnchor") as? String)
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard let lan, space.authenticationMethod == NSURLAuthenticationMethodServerTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard let trust = space.serverTrust, space.protocol == "https",
+              lan.accepts(trust, host: space.host, port: space.port) else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+    #else
+    init(origin: String) throws {}
+    #endif
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -48,7 +73,7 @@ public final class APIClient: @unchecked Sendable {
     public let origin: String
     private let session: URLSession
     public init(origin: String, session: URLSession? = nil) throws {
-        self.origin = try BackendIdentity(backendOrigin: origin, deploymentID: "validate", ownerID: "validate").backendOrigin
+        self.origin = try BackendIdentity.normalizedOrigin(origin)
         if let session { self.session = session } else {
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = 15
@@ -56,11 +81,18 @@ public final class APIClient: @unchecked Sendable {
             config.urlCache = nil
             config.httpCookieStorage = nil
             config.httpShouldSetCookies = false
-            self.session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+            config.urlCredentialStorage = nil
+            self.session = URLSession(configuration: config, delegate: try NoRedirect(origin: self.origin), delegateQueue: nil)
         }
     }
 
-    public func diagnostics() async throws -> Diagnostics { try await request("/api/v1/diagnostics") }
+    public func diagnostics() async throws -> Diagnostics {
+        let result: Diagnostics = try await request("/api/v1/diagnostics")
+        guard result.schemaVersion == "1", !result.version.isEmpty, !result.requestID.isEmpty else {
+            throw APIError(code: "INVALID_RESPONSE")
+        }
+        return result
+    }
     /// A local cancellation does not establish whether an earlier POST reached the server.
     public func cancelRequests() { session.invalidateAndCancel() }
     public func pair(_ body: PairingRequest) async throws -> PairingResponse {
@@ -141,6 +173,17 @@ public final class APIClient: @unchecked Sendable {
         if let idempotencyKey { request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         let data: Data; let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
+        catch let failure as URLError {
+            switch failure.code {
+            case .timedOut: throw APIError(code: "CONNECTION_TIMEOUT", retryable: true)
+            case .cannotFindHost, .dnsLookupFailed: throw APIError(code: "HOST_NOT_FOUND", retryable: true)
+            case .cannotConnectToHost: throw APIError(code: "HOST_UNREACHABLE", retryable: true)
+            case .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+                 .serverCertificateNotYetValid, .secureConnectionFailed, .userCancelledAuthentication:
+                throw APIError(code: "TLS_CHECK_FAILED")
+            default: throw APIError(code: "NETWORK_UNAVAILABLE", retryable: true)
+            }
+        }
         catch { throw APIError(code: "NETWORK_UNAVAILABLE", retryable: true) }
         guard let http = response as? HTTPURLResponse else { throw APIError(code: "INVALID_RESPONSE") }
         guard (200..<300).contains(http.statusCode) else {

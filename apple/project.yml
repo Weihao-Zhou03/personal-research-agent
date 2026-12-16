@@ -92,6 +92,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
         PRODUCT_NAME: ResearchPhone
+        PHONE_LAN_CA: ''
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: '1'
         SWIFT_EMIT_LOC_STRINGS: YES
@@ -103,6 +104,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         APIBaseURL: $(API_BASE_URL)
+        PhoneLANAnchor: $(PHONE_LAN_CA)
         NSLocalNetworkUsageDescription: 用于连接同一网络中的研究资料库并同步笔记。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
